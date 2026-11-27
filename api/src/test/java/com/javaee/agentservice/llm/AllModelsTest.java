@@ -1,80 +1,49 @@
 package com.javaee.agentservice.llm;
 
+import com.javaee.agentservice.context.UserMessage;
+import com.javaee.agentservice.config.MultiModelConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
+/** 对配置里每个配了 key 的模型发一句话，失败的列在日志里。 */
 @SpringBootTest
 @EnabledIfEnvironmentVariable(named = "RUN_LIVE_MODEL_TESTS", matches = "true")
 public class AllModelsTest {
 
     private static final Logger log = LoggerFactory.getLogger(AllModelsTest.class);
 
+    private static final String TEST_PROMPT = "请用100字以内介绍一下你自己";
+
     @Autowired
     private LlmClient modelClient;
 
-    private static final String TEST_PROMPT = "请用100字以内介绍一下你自己";
+    @Autowired
+    private MultiModelConfig modelConfig;
 
     @Test
     public void testAllModels() {
-        log.info("========================================");
-        log.info("开始测试所有可用模型");
-        log.info("========================================");
-
-        Map<ModelType, String> results = new HashMap<>();
-        List<ModelType> failedModels = new ArrayList<>();
-
-        // 获取所有可用模型
-        List<LlmClient.ModelInfo> services = modelClient.availableModels();
-
-        for (LlmClient.ModelInfo service : services) {
-            ModelType modelType = ModelType.fromCode(service.code());
-            
-            if (!service.available()) {
-                log.warn("模型 {} 已禁用，跳过测试", modelType.getName());
-                continue;
+        List<String> failed = new ArrayList<>();
+        modelConfig.getModels().forEach((model, settings) -> {
+            if (!settings.available()) {
+                log.warn("模型 {} 没有配置 key，跳过", model);
+                return;
             }
-            
-            log.info("----------------------------------------");
-            log.info("测试模型: {} ({})", modelType.getName(), modelType.getCode());
-            
             try {
-                String response = modelClient.completeText(modelType.getCode(), TEST_PROMPT);
-                
-                log.info("✓ 模型 {} 调用成功!", modelType.getName());
-                log.info("响应: {}", response);
-                
-                results.put(modelType, response);
-                
+                String reply = modelClient.complete(model,
+                        List.of(new UserMessage(TEST_PROMPT)), List.of()).message().content();
+                log.info("✓ {}: {}", model, reply);
             } catch (Exception e) {
-                log.error("✗ 模型 {} 调用失败!", modelType.getName(), e);
-                failedModels.add(modelType);
+                log.error("✗ {} 调用失败", model, e);
+                failed.add(model);
             }
-        }
-
-        log.info("========================================");
-        log.info("测试总结");
-        log.info("========================================");
-        log.info("成功模型: {}/{}", results.size(), services.size());
-        
-        if (!results.isEmpty()) {
-            log.info("成功的模型:");
-            results.keySet().forEach(model -> log.info("  - {} ({})", model.getName(), model.getCode()));
-        }
-        
-        if (!failedModels.isEmpty()) {
-            log.warn("失败的模型:");
-            failedModels.forEach(model -> log.warn("  - {} ({})", model.getName(), model.getCode()));
-        }
-        
-        log.info("========================================");
+        });
+        log.info("失败的模型: {}", failed);
     }
 }

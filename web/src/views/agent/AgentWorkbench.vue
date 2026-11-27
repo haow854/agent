@@ -136,10 +136,10 @@ const executionResult = ref(null)
 const fetchOverview = async () => {
   loading.value = true
   try {
-    const res = await agentApi.getOverview()
-    overviewData.value = res.data
-    toolsList.value = res.data.tools || []
-    tasksHistory.value = res.data.tasks || []
+    const [tools, tasks] = await Promise.all([agentApi.listTools(), agentApi.listTasks()])
+    toolsList.value = tools.data || []
+    tasksHistory.value = tasks.data || []
+    overviewData.value = { tools: toolsList.value, tasks: tasksHistory.value }
   } catch (e) {
     ElMessage.error('Could not load workbench data')
   } finally {
@@ -154,16 +154,14 @@ const executeAgent = async () => {
   executing.value = true
   executionResult.value = null
   try {
-    const res = await agentApi.executeTask({
-      task: agentPrompt.value
-    })
-    executionResult.value = res.data
+    const result = await agentApi.startTask({ task: agentPrompt.value })
+    executionResult.value = result
 
     // 如果需要审批
-    if (res.data.status === 'action_required') {
+    if (result.status === 'action_required') {
       ElMessage.warning('A high-risk action needs approval — see the panel on the left')
-      approvalTaskId.value = res.data.taskId || ''
-      approvedCallIds.value = approvalsOf(res.data).map((a) => a.toolCallId)
+      approvalTaskId.value = result.taskId || ''
+      approvedCallIds.value = approvalsOf(result).map((a) => a.toolCallId)
     } else {
       ElMessage.success('Done')
     }
@@ -181,12 +179,9 @@ const handleConfirmApproval = async () => {
   if (!approvalTaskId.value) return ElMessage.warning('Enter a taskId')
   executing.value = true
   try {
-    const res = await agentApi.confirmApproval({
-      taskId: approvalTaskId.value,
-      approvedToolCallIds: approvedCallIds.value
-    })
-    ElMessage.success('Approved — the task is continuing')
-    executionResult.value = res.data
+    executionResult.value = await agentApi.continueTask(approvalTaskId.value,
+        { approvedToolCallIds: approvedCallIds.value })
+    ElMessage.success('Approved — the task ran on')
     approvalTaskId.value = ''
     approvedCallIds.value = []
     fetchOverview()

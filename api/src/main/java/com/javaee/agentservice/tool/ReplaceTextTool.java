@@ -41,14 +41,8 @@ public class ReplaceTextTool implements AgentTool {
                 .build();
     }
 
-    /**
-     * 重放是安全的：第一次替换之后 old 已不在文中，第二次直接匹配失败被拒，
-     * 不会叠加第二份改动。
-     */
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String documentId = ToolArgs.require(params, "documentId");
         String oldText = ToolArgs.require(params, "old");
         String newText = ToolArgs.require(params, "new");

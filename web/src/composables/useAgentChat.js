@@ -7,17 +7,9 @@
  */
 import { ref } from 'vue'
 import { agentApi } from '../api/agent'
-import { onAgentProgress } from '../api/agentProgress'
 import { STORAGE_KEYS } from '../constants'
 import { toChatMessages } from '../utils/chatTurns'
 import { approvalsOf, documentCardOf, questionOf } from '../utils/agentResult'
-
-/**
- * 一次提交一个键。服务端拿它推导 taskId（同键同 id），所以同一条提交被重放——
- * 比如消费者崩溃后 MQ 重投同一条消息——第二次会撞上已存在的任务直接返回，
- * 不会再跑一遍。重试要复用同一个键才有这个效果，所以别在重试路径上重新生成。
- */
-const submissionKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 // 模块作用域：所有调用方拿到的是同一份
 const sessionId = ref(localStorage.getItem(STORAGE_KEYS.GLOBAL_SESSION) || '')
@@ -27,104 +19,85 @@ const historyLoading = ref(false)
 
 /** 这一轮正在跑的步骤，run 结束后挪进那条消息里留档 */
 const steps = ref([])
-let activeTaskId = null
-let awaitedTask = null
 
 /**
- * 只认自己这一轮的事件。
+ * 进度流里的一个事件。流是按任务开的，收到的都是这个任务自己的事件。
  *
- * 主题是 per-user 的，别的标签页在跑的任务也会推到这里来；taskId 从
- * 开跑事件里认领一次，认领时比对提问原文，认错了整条时间线都是别人的。
+ * 重连时服务端会从这次运行的开头补发，所以开始事件到来时清空步骤，按补发的事件重建。
  */
-onAgentProgress((event) => {
-  if (!isThinking.value || !event?.taskId) return
-
-  if (event.eventType === 'task_started') {
-    if (!activeTaskId && event.payload?.task === awaitedTask) activeTaskId = event.taskId
+function onTaskEvent(type, data) {
+  if (type === 'task_started' || type === 'task_continued') {
+    // 只留下批准时带进来的那几步，其余按事件重建
+    steps.value = steps.value.filter((s) => s.carried)
     return
   }
-  if (event.eventType === 'task_continued') {
-    if (!activeTaskId) activeTaskId = event.taskId
-    return
-  }
-  if (event.taskId !== activeTaskId) return
-
-  if (event.eventType === 'step_model') {
-    const calls = event.payload?.toolCalls || []
-    const text = event.payload?.text
-    // 不带工具调用的那一轮就是终轮，它的文字就是答复本身，会作为消息出现。
-    // 这里再放一份就是同一段话显示两遍。
-    if (text && text.trim() && calls.length) steps.value.push({ type: 'text', text })
-    for (const call of calls) {
-      steps.value.push({
-        type: 'tool',
-        id: call.id,
-        name: call.name,
-        args: call.arguments,
-        status: 'running',
-        message: ''
-      })
+  if (type === 'model_delta') {
+    // 接在同类的上一块后面。一轮里先推理、再正文、最后才是工具调用，
+    // 所以中间来过工具调用，就是下一轮了，自然新开一块
+    const last = steps.value[steps.value.length - 1]
+    if (last && last.type === data.kind) {
+      last.text += data.text
+    } else {
+      steps.value.push({ type: data.kind, text: data.text })
     }
-  } else if (event.eventType === 'step_tool') {
-    const row = steps.value.find(
-        (s) => s.type === 'tool' && s.id === event.payload?.toolCallId)
+  } else if (type === 'tool_call') {
+    steps.value.push({
+      type: 'tool',
+      id: data.toolCallId,
+      name: data.toolName,
+      args: data.arguments,
+      status: 'running',
+      message: ''
+    })
+  } else if (type === 'step_tool') {
+    const row = steps.value.find((s) => s.type === 'tool' && s.id === data?.toolCallId)
     if (row) {
-      row.status = event.payload.status
-      row.message = event.payload.message
+      row.status = data.status
+      row.message = data.message
     } else {
       steps.value.push({
         type: 'tool',
-        id: event.payload.toolCallId,
-        name: event.payload.toolName,
+        id: data.toolCallId,
+        name: data.toolName,
         args: '',
-        status: event.payload.status,
-        message: event.payload.message
+        status: data.status,
+        message: data.message
       })
     }
   }
-})
+}
 
-function beginRun(task) {
+function beginRun() {
   steps.value = []
-  activeTaskId = null
-  awaitedTask = task
   isThinking.value = true
 }
 
 /** 步骤跟着那条答复走，下一轮开始时 steps 会清空，留在这儿才回得去看。 */
 const takeSteps = () => steps.value.slice()
 
-const STATUS_TEXT = {
-  not_found: 'That approval expired or was already handled. Send the instruction again.',
-  not_resumable: 'This task already finished and can’t continue.',
-  still_running: 'This task is still running. Check back in a moment.',
-  duplicate: 'That instruction is already running.',
-  cancelled: 'This task was cancelled.'
-}
-
 function failureOf(result) {
   const status = result?.status
   if (!status || status === 'success' || status === 'action_required') return ''
-  if (STATUS_TEXT[status]) return STATUS_TEXT[status]
+  if (status === 'cancelled') return 'This task was cancelled.'
+  if (result.stoppedReason === 'interrupted') {
+    return 'This task was interrupted by a server restart. Send the instruction again.'
+  }
   if (status === 'error') {
     return result.answer || `Failed: ${result.stoppedReason || 'unknown reason'}`
   }
   return result.message || `Didn’t finish (${status})`
 }
 
-function reconcileSteps(executed) {
-  const pool = (executed || []).slice()
+/**
+ * 每个跑完的调用都有自己的 step_tool，运行结束时还在转圈的就是没等到结果的
+ * （运行失败、被取消）：标成未知，不能一直转。
+ */
+function settleSteps() {
   for (const row of steps.value) {
-    if (row.type !== 'tool' || row.status !== 'running') continue
-    const i = pool.findIndex((s) => s.toolName === row.name)
-    if (i === -1) {
+    if (row.type === 'tool' && row.status === 'running') {
       row.status = 'unknown'
       row.message = row.message || 'No result reported for this step'
-      continue
     }
-    const [step] = pool.splice(i, 1)
-    row.status = step.status || 'success'
-    row.message = step.message || row.message
   }
 }
 
@@ -140,11 +113,17 @@ function pushResult(result) {
   }
   // 问题由问题卡片显示，这一步就不再以原始参数的形式出现在步骤里
   if (question) steps.value = steps.value.filter((s) => s.id !== question.toolCallId)
-  reconcileSteps(result?.steps)
+  settleSteps()
+
+  const text = failure || (approvals.length ? '' : (result?.answer || (question ? '' : '(no text reply)')))
+  // 最后一轮不带工具调用，它流式显示的正文就是答复，下面作为消息正文显示；
+  // 留在步骤里就是同一段话显示两遍
+  const last = steps.value[steps.value.length - 1]
+  if (last?.type === 'text' && result?.answer && text === result.answer) steps.value.pop()
 
   messages.value.push({
     role: 'ai',
-    text: failure || (approvals.length ? '' : (result?.answer || (question ? '' : '(no text reply)'))),
+    text,
     taskId: result?.taskId,
     actionResult: documentCardOf(result),
     approvals,
@@ -199,6 +178,57 @@ async function loadHistory() {
   } finally {
     historyLoading.value = false
   }
+  // 不等它跑完：历史已经铺上了，接上的进度在后台继续推
+  followRunningTask()
+}
+
+/**
+ * 会话的最后一个任务还在跑（刷新了页面、换了设备），就接上它的进度流。
+ *
+ * 历史里这个任务跑到一半的那条答复先拿掉：接上后服务端会从这次运行的开头补发，
+ * 步骤按补发的事件重建，跑完再像平常一样放上答复。
+ */
+async function followRunningTask() {
+  const taskId = [...messages.value].reverse().find((m) => m.taskId)?.taskId
+  if (!taskId || isThinking.value) return
+  let task
+  try {
+    task = (await agentApi.getTaskHistory(taskId)).data
+  } catch {
+    return
+  }
+  if (task?.status !== 'running') return
+
+  const last = messages.value[messages.value.length - 1]
+  if (last?.role === 'ai' && last.taskId === taskId) messages.value.pop()
+  await run(() => agentApi.followTask(taskId, onTaskEvent))
+}
+
+/**
+ * 读一次运行的进度流到结束，把答复放进 messages。
+ *
+ * @returns 任务快照；失败返回 null
+ */
+async function run(stream, failurePrefix = 'Failed') {
+  beginRun()
+  try {
+    const result = await stream()
+    useSession(result?.sessionId)
+    pushResult(result)
+    return result
+  } catch (e) {
+    // 不编答案兜底。失败伪装成成功，比直接报错难查得多。
+    console.error('Agent call failed', e)
+    settleSteps()
+    messages.value.push({
+      role: 'ai',
+      text: `${failurePrefix}: ${e.message || 'unknown error'}`,
+      steps: takeSteps()
+    })
+    return null
+  } finally {
+    isThinking.value = false
+  }
 }
 
 /**
@@ -214,38 +244,15 @@ async function ask({ task, model, documentId, workspace } = {}) {
   if (awaiting) return answer(awaiting, task)
 
   messages.value.push({ role: 'user', text: task })
-  beginRun(task)
-
-  try {
-    const res = await agentApi.executeTask({
-      task,
-      model,
-      // 不带就让服务端建一个。先建再发的话，发送失败会在列表里留下一个永远空着的会话。
-      sessionId: sessionId.value || undefined,
-      documentId: documentId || undefined,
-      // all | current。current 时 Agent 只够得到挂着的这篇。
-      workspace: workspace || 'all',
-      idempotencyKey: submissionKey()
-    })
-
-    const result = res.data
-    useSession(result?.sessionId)
-    pushResult(result)
-    return result
-  } catch (e) {
-    // 不编答案兜底。失败伪装成成功，比直接报错难查得多。
-    console.error('Agent call failed', e)
-    reconcileSteps([])
-    messages.value.push({
-      role: 'ai',
-      text: `Failed: ${e.message || 'unknown error'}`,
-      steps: takeSteps()
-    })
-    return null
-  } finally {
-    isThinking.value = false
-    awaitedTask = null
-  }
+  return run(() => agentApi.startTask({
+    task,
+    model,
+    // 不带就让服务端建一个。先建再发的话，发送失败会在列表里留下一个永远空着的会话。
+    sessionId: sessionId.value || undefined,
+    documentId: documentId || undefined,
+    // all | current。current 时 Agent 只够得到挂着的这篇。
+    workspace: workspace || 'all'
+  }, onTaskEvent))
 }
 
 /** 回答这条答复停下来问的问题，让 run 接着跑。 */
@@ -255,25 +262,8 @@ async function answer(message, text) {
 
   message.question = null
   messages.value.push({ role: 'user', text })
-  beginRun(null)
-
-  try {
-    const res = await agentApi.answerQuestion(message.taskId, { [question.toolCallId]: text })
-    pushResult(res.data)
-    return res.data
-  } catch (e) {
-    console.error('Could not send the answer', e)
-    reconcileSteps([])
-    messages.value.push({
-      role: 'ai',
-      text: `Failed: ${e.message || 'unknown error'}`,
-      steps: takeSteps()
-    })
-    return null
-  } finally {
-    isThinking.value = false
-    awaitedTask = null
-  }
+  return run(() => agentApi.continueTask(message.taskId,
+      { userInputs: { [question.toolCallId]: text } }, onTaskEvent))
 }
 
 /** 允许这条答复停下来等的那批操作，让 run 接着跑。 */
@@ -285,36 +275,20 @@ async function approve(message) {
   message.steps = (message.steps || []).filter(
       (s) => !approvals.some((a) => a.toolCallId === s.id))
 
-  beginRun(null)
-  steps.value = approvals.map((a) => ({
-    type: 'tool',
-    id: a.toolCallId,
-    name: a.toolName,
-    args: JSON.stringify(a.params || {}),
-    status: 'running',
-    message: ''
-  }))
-
-  try {
-    const res = await agentApi.confirmApproval({
-      taskId: message.taskId,
-      approvedToolCallIds: approvals.map((a) => a.toolCallId)
-    })
-    pushResult(res.data)
-    return res.data
-  } catch (e) {
-    console.error('Could not confirm approval', e)
-    reconcileSteps([])
-    messages.value.push({
-      role: 'ai',
-      text: `Action failed: ${e.message || 'unknown error'}`,
-      steps: takeSteps()
-    })
-    return null
-  } finally {
-    isThinking.value = false
-    awaitedTask = null
-  }
+  return run(() => {
+    // 批准的那几步在新的一轮里接着显示；它们的结果会以 step_tool 事件回来
+    steps.value = approvals.map((a) => ({
+      type: 'tool',
+      id: a.toolCallId,
+      name: a.toolName,
+      args: JSON.stringify(a.params || {}),
+      status: 'running',
+      message: '',
+      carried: true
+    }))
+    return agentApi.continueTask(message.taskId,
+        { approvedToolCallIds: approvals.map((a) => a.toolCallId) }, onTaskEvent)
+  }, 'Action failed')
 }
 
 async function deny(message) {

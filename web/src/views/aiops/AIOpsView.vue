@@ -6,6 +6,9 @@
         AI Ops
       </h1>
       <div class="header-actions">
+        <el-radio-group v-model="windowKey" size="small">
+          <el-radio-button v-for="w in WINDOWS" :key="w" :value="w">Last {{ w }}</el-radio-button>
+        </el-radio-group>
         <el-button type="primary" @click="refreshAll" :loading="loading">
           <el-icon><Refresh /></el-icon> Refresh
         </el-button>
@@ -18,7 +21,7 @@
     <el-row :gutter="20" class="metrics-row">
       <el-col :span="6">
         <el-card shadow="hover" class="metric-card">
-          <div class="metric-label">Total AI requests</div>
+          <div class="metric-label">AI requests</div>
           <div class="metric-value">{{ getMetricValue('ai.requests.count') }}</div>
         </el-card>
       </el-col>
@@ -104,26 +107,34 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { aiopsApi } from '../../api/aiops'
 
+// 服务端按这几个时间窗口各算一份指标
+const WINDOWS = ['1m', '5m', '15m']
+
 const loading = ref(false)
 const metrics = ref({})
+const windowKey = ref('15m')
 const healthStatus = ref('UNKNOWN')
 const faults = ref([])
 
+const windowMetrics = computed(() => metrics.value.windows?.[windowKey.value] || {})
+
 const metricsTableData = computed(() => {
-  return Object.entries(metrics.value).map(([name, value]) => {
-    if (typeof value === 'object') {
-      return { name, value: JSON.stringify(value) }
-    }
-    return { name, value }
-  })
+  return Object.entries(windowMetrics.value)
+    .filter(([name]) => name !== 'windowMs')
+    .map(([name, value]) => {
+      if (typeof value === 'object') {
+        return { name, value: JSON.stringify(value) }
+      }
+      return { name, value }
+    })
 })
 
 const getMetricValue = (key) => {
-  return metrics.value[key] ?? 0
+  return windowMetrics.value[key] ?? 0
 }
 
 const getAvgResponseTime = () => {
-  const stats = metrics.value['ai.request.stats']
+  const stats = windowMetrics.value['ai.request.stats']
   if (stats && stats.avg !== undefined) {
     return Math.round(stats.avg)
   }

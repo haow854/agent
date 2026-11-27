@@ -19,9 +19,6 @@ spring:
     name: docAgent
   main:
     allow-bean-definition-overriding: false
-  autoconfigure:
-    exclude:
-      - org.springframework.ai.autoconfigure.openai.OpenAiAutoConfiguration
 
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:docagent}?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
@@ -70,18 +67,6 @@ spring:
       max-file-size: 1024MB
       max-request-size: 1024MB
 
-  ai:
-    # 对话模型走百炼上托管的 DeepSeek，用 OpenAI 兼容协议。走百炼而不是
-    # api.deepseek.com，是因为百炼在 usage 里回 prompt_tokens_details.cached_tokens，
-    # 而 DeepSeek 自家回的是 prompt_cache_hit_tokens —— 后者 Spring AI 的
-    # OpenAiApi.Usage 不认，反序列化时直接丢掉，缓存命中率会静默变成 0。
-    # 这里是兜底：ai.models.openai 下没有单独配置的 model code 才会用到它。
-    openai:
-      api-key: ${DASHSCOPE_API_KEY:}
-      # 结尾不带 /v1：Spring AI 的 OpenAiApi 自己会拼 /v1/chat/completions，
-      # 这里再写一次就成了 /v1/v1/chat/completions，服务端回 404。
-      base-url: ${DASHSCOPE_COMPATIBLE_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
-
 mybatis-plus:
   mapper-locations: classpath:mapper/**/*.xml
   type-aliases-package: com.javaee.user.entity,com.javaee.fileservice.entity,com.javaee.documentservice.entity
@@ -123,8 +108,6 @@ file:
 ai:
   session:
     expiry-hours: ${AI_SESSION_EXPIRY_HOURS:168}
-  async:
-    job-expiry-hours: 24
   # Agent 读写文档都经协同服务：直接写库会被打开着的编辑器回存覆盖，
   # 直接读库则会读到尚未回存的旧内容。
   collab:
@@ -133,17 +116,17 @@ ai:
     # 两侧必须一致（collab-server 读 COLLAB_AI_SECRET），留空则 /ai/* 全部拒绝。
     secret: ${COLLAB_AI_SECRET:}
   agent:
+    # 请求里没指定模型时用它，必须是 ai.models 里的一个键。
+    default-model: deepseek-flash
     # 一个 run 的护栏，不是硬账：过线之后那一轮不再给工具，让模型收尾。
     max-iterations: 30
     max-tool-calls: 100
-    approval-expiry-seconds: 300
+    # 同时运行的任务数，多出来的排队。并发多了模型接口的限流会更常见。
+    max-concurrent-tasks: 4
     document-list-max: 50
     # Shorter than the session stream on purpose: a checkpoint names a slice
     # of that stream, so one outliving it would resume into an empty chain.
     task-expiry-days: 3
-    recovery-stale-seconds: 120
-    safe-tool-max-attempts: 2
-    safe-tool-retry-backoff-ms: 200
     # 一次读取的段落数上限。模型靠逐字引用读到的文本来定位改动，
     # 所以窗口只在这里裁一次——网关再裁一刀会让引用对不上原文。
     # 必须小于 max-tool-result-chars。
@@ -197,28 +180,23 @@ ai:
       min-request-count: 10
     alert:
       cooldown-ms: 300000
+  # 可选的模型，都走 OpenAI 协议（openai-java）。键是发给厂商的模型名，也是任务和
+  # 前端里用的模型代号；含点的键要写成 "[...]"，否则 Spring 会按点拆成嵌套属性。
+  # 配了 api-key 的才可用，没配的在模型列表里显示为不可用。
+  # base-url 是 openai-java 的写法：SDK 在后面直接拼 /chat/completions，版本前缀要写进来。
   models:
-    # 两个模型，都走 OpenAI 协议。分组名 openai 指的是协议不是供应商——
-    # LlmClient 只会说这一种话，两个模型各自连各自的厂商。
-    #
-    # 认不出的 model code 会在建模型时当场报错，而不是落到兜底配置上：旧
-    # checkpoint 里存着已经删掉的 code 时，报错位置就在原因上。
-    openai:
-      deepseek-v4-pro:
-        api-key: ${DASHSCOPE_API_KEY:}
-        # 走百炼而不是 api.deepseek.com：见上面 spring.ai.openai 那段——DeepSeek
-        # 自家回的 prompt_cache_hit_tokens 会被 Spring AI 丢掉，缓存命中率静默变 0。
-        base-url: ${DASHSCOPE_COMPATIBLE_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
-        # 写死而不是让它落回 model code：这里的 code 是本地的枚举名，发出去的
-        # 是厂商那边的模型名，两者没有理由永远相等。
-        model: ${DASHSCOPE_CHAT_MODEL:deepseek-v4.1-flash-1017}
-        enabled: true
-      gpt-5.5:
-        api-key: ${OPENAI_API_KEY:}
-        # 结尾不带 /v1：Spring AI 的 OpenAiApi 自己会拼 /v1/chat/completions。
-        base-url: ${OPENAI_BASE_URL:https://api.openai.com}
-        model: ${OPENAI_CHAT_MODEL:gpt-5.5}
-        enabled: true
+    deepseek-flash:
+      name: DeepSeek V4.1 Flash
+      api-key: ${DEEPSEEK_API_KEY:}
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    "[qwen3.8-max]":
+      name: Qwen3.8 Max
+      api-key: ${DASHSCOPE_API_KEY:}
+      base-url: ${DASHSCOPE_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    gpt-6-luna:
+      name: GPT-6 Luna
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
 
 custom:
   jwt:

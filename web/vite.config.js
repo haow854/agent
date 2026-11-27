@@ -13,11 +13,6 @@ export default defineConfig({
         ws: true,
         rewrite: (path) => path.replace(/^\/collab/, '')
       },
-      '/ws': {
-        target: apiTarget,
-        ws: true,
-        changeOrigin: false
-      },
       '/api': {
         target: apiTarget,
         changeOrigin: false,

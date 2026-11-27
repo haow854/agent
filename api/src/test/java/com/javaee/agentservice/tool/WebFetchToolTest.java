@@ -105,7 +105,7 @@ class WebFetchToolTest {
     }
 
     private AgentToolResult fetch(Map<String, Object> params) {
-        return tool.execute("task-1:call-1", params, state());
+        return tool.execute(params, state());
     }
 
     private AgentState state() {

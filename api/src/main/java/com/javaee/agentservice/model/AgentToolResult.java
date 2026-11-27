@@ -14,7 +14,6 @@ public class AgentToolResult {
     private String toolName;
     private String status;
     private String message;
-    private boolean requiresAction;
     private long startedAt;
     private long finishedAt;
     private long durationMs;
@@ -32,7 +31,6 @@ public class AgentToolResult {
     public static AgentToolResult actionRequired(String toolName, String message, Map<String, Object> data) {
         AgentToolResult result = success(toolName, message, data);
         result.setStatus("action_required");
-        result.setRequiresAction(true);
         return result;
     }
 
@@ -42,6 +40,11 @@ public class AgentToolResult {
         result.setStatus("error");
         result.setMessage(message);
         return result;
+    }
+
+    /** 要用户审批或回答才能往下走。不叫 isXxx：那样 Jackson 会把它当字段写进结果。 */
+    public boolean needsUser() {
+        return "action_required".equals(status);
     }
 
     public void setData(Map<String, Object> data) {

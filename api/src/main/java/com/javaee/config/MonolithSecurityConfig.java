@@ -1,6 +1,7 @@
 package com.javaee.config;
 
 import com.javaee.common.config.security.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -35,6 +36,9 @@ public class MonolithSecurityConfig {
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(
                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(authorize -> authorize
+                        // SSE 的流结束时，Spring 会把请求异步地再派发一次，好写完响应。这次派发不再带令牌，
+                        // 而原请求进来时已经鉴过权，所以直接放行；不放行的话，每个流结束时都会报一次 Access Denied。
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         // 拿不到 token 的入口，只有这三个。
                         .requestMatchers(HttpMethod.POST,
                                 "/api/users/login",
@@ -51,9 +55,6 @@ public class MonolithSecurityConfig {
                         ).permitAll()
                         // 只放行健康检查；其余 actuator 端点（env/heapdump 等）需要认证。
                         .requestMatchers("/actuator/health").permitAll()
-                        // WebSocket 握手带不了令牌，这里放行；登录校验在 STOMP 的 CONNECT 帧上
-                        // （StompAuthInterceptor），进度也只推给任务所属的用户。
-                        .requestMatchers("/ws/**").permitAll()
                         // TODO：swagger 应按 profile 开关，不该在生产环境无条件放行。
                         .requestMatchers(
                                 "/swagger-ui.html",
@@ -61,7 +62,7 @@ public class MonolithSecurityConfig {
                                 "/v3/api-docs/**",
                                 "/api-docs/**"
                         ).permitAll()
-                        // /api/users/** /api/files/** /api/documents/** /api/ai/** 全部落到这里。
+                        // /api/users/** /api/files/** /api/documents/** /api/agent/** /api/aiops/** 全部落到这里。
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

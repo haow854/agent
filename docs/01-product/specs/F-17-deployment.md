@@ -36,7 +36,7 @@
 ```
 浏览器 ──:443──▶ web（nginx，前端静态文件）
         ──:80───▶ web：证书验证文件，其余 301 到 https
-                 ├─ /api/、/ws/ ──▶ api:8080
+                 ├─ /api/ ──▶ api:8080
                  └─ /collab     ──▶ collab-server:1234
 certbot ──▶ Let's Encrypt：签发和续期 IP 证书，验证文件经共享卷交给 web
 内部网络：mysql、redis、rabbitmq、minio（不发布端口）
@@ -64,8 +64,7 @@ certbot ──▶ Let's Encrypt：签发和续期 IP 证书，验证文件经共
 | 路径 | 去向 | 说明 |
 | --- | --- | --- |
 | `/.well-known/acme-challenge/` | 共享卷 `acme-webroot` | 只在 80 端口；Let's Encrypt 的验证文件 |
-| `/api/` | api | 读超时 300 秒；上传上限 100 MB |
-| `/ws/` | api | STOMP over WebSocket；CONNECT 帧带访问令牌，进度只推给任务所属的用户 |
+| `/api/` | api | 读超时 300 秒；上传上限 100 MB。Agent 任务的进度流（SSE）也走这里：后端响应头带 `X-Accel-Buffering: no`，nginx 不缓冲；每 15 秒一次心跳，不会撞上读超时 |
 | `= /collab` | collab-server 的 `/` | Hocuspocus WebSocket；只代理这一个路径，协同服务的 `/ai/*` 只供后端在内网调用 |
 | `/assets/` | 静态文件 | 文件名带 hash，长期缓存 |
 | 其他 | `index.html` | 前端 history 路由回落 |
@@ -94,7 +93,7 @@ certbot ──▶ Let's Encrypt：签发和续期 IP 证书，验证文件经共
 
 两种配置共用同一份 location 定义（下表「nginx 路由」），只是外面的 server 块不同。证书卷 `letsencrypt` 以只读方式挂进 web。
 
-**前端和后端不用改**：进度推送和协同的 WebSocket 都按 `location.protocol` 选 `ws`/`wss`；接口用相对路径。
+**前端和后端不用改**：协同的 WebSocket 按 `location.protocol` 选 `ws`/`wss`；接口和进度流用相对路径。
 
 ### 配置
 
@@ -117,7 +116,7 @@ certbot ──▶ Let's Encrypt：签发和续期 IP 证书，验证文件经共
 
 1. 控制台导入 SSH 公钥并绑定实例；防火墙只开放 22、80、443
 2. 安装 Docker（腾讯云软件源），配置镜像加速；把部署用户加进 `docker` 组，`deploy.sh` 经 SSH 执行 `docker compose` 不带 sudo
-3. 创建 `/opt/docagent` 并交给部署用户，在服务器上生成 `.env`：各类密码与密钥用随机值，`DASHSCOPE_API_KEY` 从开发机拷贝，`PUBLIC_IP` 填服务器公网 IP
+3. 创建 `/opt/docagent` 并交给部署用户，在服务器上生成 `.env`：各类密码与密钥用随机值，模型的 key（`DEEPSEEK_API_KEY`、`DASHSCOPE_API_KEY`）从开发机拷贝，`PUBLIC_IP` 填服务器公网 IP
 4. 演示账号不用手动创建：MySQL 首次初始化时由 `deploy/demo-users.sql` 写入 demo1～demo5，文件里只有 BCrypt 哈希，明文密码在开发机的 `deploy/demo-accounts.txt`（不提交）。之后要增减账号，在 mysql 容器里手动执行 SQL
 5. 百炼控制台设置费用预警
 

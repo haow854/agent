@@ -12,7 +12,6 @@ import java.util.Map;
 public class AgentTaskResponse {
 
     private String status;
-    private String phase;
     private String taskId;
     private String sessionId;
     private String task;
@@ -78,7 +77,6 @@ public class AgentTaskResponse {
             String kind,
             String toolCallId,
             String toolName,
-            Long expiresAt,
             String question,
             Map<String, Object> params) {
     }

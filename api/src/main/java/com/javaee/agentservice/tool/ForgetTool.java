@@ -28,9 +28,7 @@ public class ForgetTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String name = ToolArgs.require(params, "name");
         boolean removed = memoryStore.forget(state.getUserId(), name);
 

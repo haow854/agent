@@ -13,7 +13,6 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 class DocumentDeleteToolTest {
@@ -32,22 +31,13 @@ class DocumentDeleteToolTest {
      */
     @Test
     void deletesTheDocumentAsTheUserWhoStartedTheRun() {
-        AgentToolResult result = tool.execute(
-                "task-1:call-a", Map.of("documentId", "doc-1"), state());
+        AgentToolResult result = tool.execute(Map.of("documentId", "doc-1"), state());
 
         verify(documentService).delete("doc-1", 7L);
         assertThat(result.getStatus()).isEqualTo("success");
         assertThat(result.getData()).containsEntry("documentId", "doc-1");
     }
 
-    /** 重放落在这次调用要的那个状态上，所以跑两遍没关系。 */
-    @Test
-    void deletingTwiceLeavesTheSameStateAsDeletingOnce() {
-        tool.execute("task-1:call-a", Map.of("documentId", "doc-1"), state());
-        tool.execute("task-1:call-a", Map.of("documentId", "doc-1"), state());
-
-        verify(documentService, times(2)).delete("doc-1", 7L);
-    }
 
     /**
      * 审批签在参数上，所以一个没带文档ID的调用还能走到执行就是 bug，
@@ -56,7 +46,7 @@ class DocumentDeleteToolTest {
     @Test
     void refusesACallThatNamesNoDocument() {
         assertThat(catchThrowable(() ->
-                tool.execute("task-1:call-a", Map.of(), state())))
+                tool.execute(Map.of(), state())))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

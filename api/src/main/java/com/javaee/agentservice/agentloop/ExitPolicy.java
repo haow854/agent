@@ -1,0 +1,41 @@
+package com.javaee.agentservice.agentloop;
+
+import com.javaee.agentservice.model.StopReason;
+import com.javaee.agentservice.context.ContextManager;
+import com.javaee.agentservice.llm.LlmClient;
+import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+
+/**
+ * 第 3 步：看模型这一轮的回复，决定运行要不要结束。
+ *
+ * <p>这里只管看回复就能判断的结束。某一步做不下去（上下文放不下、调用出错）由那一步抛出
+ * {@link com.javaee.agentservice.model.StopException}，不经过这里。</p>
+ */
+@Component
+public class ExitPolicy {
+
+    /**
+     * 要了工具就继续。回复里只有收完整的调用：被截断、断开时正在收的那个已经丢掉了。
+     *
+     * <p>这一轮交出去的调用在判断之前就已经在执行了，判断结果要等它们执行完、这一轮记下之后
+     * 才生效，所以结束时会话记录里不会留下有调用没结果的半截。</p>
+     *
+     * @return 结束的原因；要了工具就是空，运行继续
+     */
+    public Optional<StopReason> check(ContextManager.Context context, LlmClient.ModelResponse response) {
+        // 断开时收完整的调用照常执行、记下，然后结束：断开后重新请求还没做（T-038）
+        if (response.end() == LlmClient.End.INTERRUPTED) {
+            return Optional.of(StopReason.MODEL_STREAM_INTERRUPTED);
+        }
+        if (response.message().hasToolCalls()) {
+            return Optional.empty();
+        }
+        // 回答写到一半被截断：不能当成正常答复交出去
+        if (response.end() == LlmClient.End.TRUNCATED) {
+            return Optional.of(StopReason.OUTPUT_TRUNCATED);
+        }
+        return Optional.of(context.wrapUp() ? StopReason.BUDGET_EXHAUSTED : StopReason.COMPLETED);
+    }
+}

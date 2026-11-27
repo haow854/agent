@@ -31,9 +31,7 @@ public class AskUserTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String question = ToolArgs.require(params, "question");
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("question", question);
@@ -47,7 +45,7 @@ public class AskUserTool implements AgentTool {
         }
         data.put("interactionType", "user_input");
         data.put("resumeMode", "continue_task");
-        data.put("resumeEndpointTemplate", "/api/ai/agent/tasks/{taskId}/continue");
+        data.put("resumeEndpointTemplate", "/api/agent/tasks/{taskId}/continue");
         return AgentToolResult.actionRequired("ask_user", question, data);
     }
 }

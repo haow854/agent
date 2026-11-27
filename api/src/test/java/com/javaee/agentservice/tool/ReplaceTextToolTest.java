@@ -82,8 +82,7 @@ class ReplaceTextToolTest {
     }
 
     private AgentToolResult replace(String oldText, String newText) {
-        return tool.execute("task-1:call-a",
-                Map.of("documentId", "doc-1", "old", oldText, "new", newText), state());
+        return tool.execute(Map.of("documentId", "doc-1", "old", oldText, "new", newText), state());
     }
 
     private AgentState state() {

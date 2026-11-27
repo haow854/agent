@@ -56,9 +56,7 @@ class AgentToolRegistryTest {
             }
 
             @Override
-            public AgentToolResult execute(String idempotencyKey,
-                                           Map<String, Object> params,
-                                           AgentState state) {
+            public AgentToolResult execute(Map<String, Object> params, AgentState state) {
                 return AgentToolResult.success(name, "done", Map.of());
             }
         };

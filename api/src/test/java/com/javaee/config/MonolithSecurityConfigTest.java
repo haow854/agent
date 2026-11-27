@@ -34,12 +34,12 @@ class MonolithSecurityConfigTest {
     void businessApisRejectAnonymousCallers() throws Exception {
         mockMvc.perform(get("/api/documents/doc-1")).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/files/download/file-1")).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/ai/agent/tools")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/agent/tools")).andExpect(status().isForbidden());
     }
 
     @Test
     void recoveringSomeoneElsesTaskIsNoLongerAnonymous() throws Exception {
-        mockMvc.perform(post("/api/ai/agent/tasks/task-1/recover"))
+        mockMvc.perform(post("/api/agent/tasks/task-1/recover"))
                 .andExpect(status().isForbidden());
     }
 

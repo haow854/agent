@@ -1,21 +1,15 @@
 import request from '../utils/request'
 
 export const aiopsApi = {
-  getMetrics: () => request.get('/ai/aiops/monitor'),
+  getMetrics: () => request.get('/aiops/monitor'),
 
-  healthCheck: () => request.get('/ai/aiops/health'),
+  healthCheck: () => request.get('/aiops/health'),
 
-  resetMetrics: () => request.post('/ai/aiops/metrics/reset'),
+  resetMetrics: () => request.post('/aiops/metrics/reset'),
 
-  detectFaults: () => request.get('/ai/aiops/detect'),
+  detectFaults: () => request.get('/aiops/detect'),
 
-  getAllFaults: () => request.get('/ai/aiops/faults'),
+  getAllFaults: () => request.get('/aiops/faults'),
 
-  resolveFault: (faultId) => request.post(`/ai/aiops/faults/${faultId}/resolve`),
-
-  incrementCounter: (name, delta = 1) =>
-    request.post('/ai/aiops/metrics/counter', null, { params: { name, delta } }),
-
-  recordTimer: (name, duration) =>
-    request.post('/ai/aiops/metrics/timer', null, { params: { name, duration } })
+  resolveFault: (faultId) => request.post(`/aiops/faults/${faultId}/resolve`)
 }

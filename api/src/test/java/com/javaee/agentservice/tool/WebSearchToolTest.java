@@ -53,8 +53,7 @@ class WebSearchToolTest {
         when(connections.search()).thenReturn(client);
         when(client.callTool(any())).thenReturn(result("第一条结果", false));
 
-        AgentToolResult result = tool.execute(
-                "task-1:call-1", Map.of("query", "spring ai 版本", "topK", 3), state());
+        AgentToolResult result = tool.execute(Map.of("query", "spring ai 版本", "topK", 3), state());
 
         assertThat(result.getStatus()).isEqualTo("success");
         assertThat(result.getData()).containsEntry("results", "第一条结果");
@@ -73,7 +72,7 @@ class WebSearchToolTest {
         when(connections.search()).thenReturn(client);
         when(client.callTool(any())).thenReturn(result("上游超时", true));
 
-        AgentToolResult result = tool.execute("task-1:call-1", Map.of("query", "q"), state());
+        AgentToolResult result = tool.execute(Map.of("query", "q"), state());
 
         assertThat(result.getStatus()).isEqualTo("error");
         assertThat(result.getMessage()).contains("上游超时");
@@ -84,7 +83,7 @@ class WebSearchToolTest {
         when(connections.search()).thenThrow(
                 new IllegalStateException("联网搜索未接入：需要配置 ai.mcp.search.url"));
 
-        AgentToolResult result = tool.execute("task-1:call-1", Map.of("query", "q"), state());
+        AgentToolResult result = tool.execute(Map.of("query", "q"), state());
 
         assertThat(result.getStatus()).isEqualTo("error");
         assertThat(result.getMessage()).contains("未接入");

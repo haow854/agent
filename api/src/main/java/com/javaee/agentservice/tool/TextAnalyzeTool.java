@@ -31,9 +31,7 @@ public class TextAnalyzeTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String documentId = ToolArgs.require(params, "documentId");
         return AgentToolResult.success("text_analyze", "文本分析完成: " + documentId,
                 toMap(documentService.getStats(documentId, state.getUserId())));

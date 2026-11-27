@@ -399,7 +399,7 @@ const handleSessionCommand = async (cmd, s) => {
     await ElMessageBox.confirm('Deleting this chat removes its history for good. Continue?', 'Delete chat', {
       confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'warning'
     })
-    await agentApi.endSession(s.sessionId)
+    await agentApi.deleteSession(s.sessionId)
     // 删的正好是当前会话，别让它留在 localStorage 里被下一条消息接着用
     if (sessionId.value === s.sessionId) startNewSession()
     ElMessage.success('Deleted')

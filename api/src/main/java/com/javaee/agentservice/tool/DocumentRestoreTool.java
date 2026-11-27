@@ -18,10 +18,6 @@ import java.util.Map;
  * one is not that the content is unrecoverable — it is that this replaces a
  * whole document for everyone reading it, on the agent's initiative. That is a
  * call for the user to confirm, and confirming costs one click.</p>
- *
- * <p>Restoring is idempotent in the way that matters to a replayed run: the
- * target version decides the result, so running it twice lands on the same
- * text. It does leave a second entry in the version history.</p>
  */
 @Component
 public class DocumentRestoreTool implements AgentTool {
@@ -42,9 +38,7 @@ public class DocumentRestoreTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String documentId = ToolArgs.require(params, "documentId");
         int versionNumber = ToolArgs.intValue(params.get("versionNumber"), 0);
         DocumentVO restored = documentService.restoreVersion(

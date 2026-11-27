@@ -3,28 +3,40 @@ package com.javaee.agentservice.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * 可选的模型，即 {@code ai.models}。这是模型清单唯一的来源。
+ */
 @Configuration
-@ConfigurationProperties(prefix = "ai.models")
+@ConfigurationProperties(prefix = "ai")
 public class MultiModelConfig {
 
-    private Map<String, ModelConfig> openai = new HashMap<>();
+    /** 键是发给厂商的模型名，也是任务和前端里用的模型代号；按配置文件里的顺序。 */
+    private Map<String, ModelConfig> models = new LinkedHashMap<>();
 
-    public Map<String, ModelConfig> getOpenai() {
-        return openai;
+    public Map<String, ModelConfig> getModels() {
+        return models;
     }
 
-    public void setOpenai(Map<String, ModelConfig> openai) {
-        this.openai = openai;
+    public void setModels(Map<String, ModelConfig> models) {
+        this.models = models;
     }
 
     public static class ModelConfig {
+        /** 给人看的名字。 */
+        private String name;
         private String apiKey;
-        private String model;
         private String baseUrl;
-        private boolean enabled = true;
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
 
         public String getApiKey() {
             return apiKey;
@@ -32,14 +44,6 @@ public class MultiModelConfig {
 
         public void setApiKey(String apiKey) {
             this.apiKey = apiKey;
-        }
-
-        public String getModel() {
-            return model;
-        }
-
-        public void setModel(String model) {
-            this.model = model;
         }
 
         public String getBaseUrl() {
@@ -50,12 +54,9 @@ public class MultiModelConfig {
             this.baseUrl = baseUrl;
         }
 
-        public boolean isEnabled() {
-            return enabled;
-        }
-
-        public void setEnabled(boolean enabled) {
-            this.enabled = enabled;
+        /** 配了 API key 才能用。 */
+        public boolean available() {
+            return apiKey != null && !apiKey.isBlank();
         }
     }
 }

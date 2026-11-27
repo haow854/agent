@@ -38,8 +38,7 @@ class DocumentVersionListToolTest {
         when(documentService.getVersions(eq("doc-1"), eq(7L)))
                 .thenReturn(List.of(version(1, "第一稿", "季度总结：营收增长 12%")));
 
-        AgentToolResult result = tool.execute("task-1:call-a",
-                Map.of("documentId", "doc-1"), state());
+        AgentToolResult result = tool.execute(Map.of("documentId", "doc-1"), state());
 
         List<Map<String, Object>> versions =
                 (List<Map<String, Object>>) result.getData().get("versions");
@@ -56,8 +55,7 @@ class DocumentVersionListToolTest {
     void readsTheVersionsAsTheUserWhoStartedTheRun() {
         when(documentService.getVersions(eq("doc-1"), eq(7L))).thenReturn(List.of());
 
-        AgentToolResult result = tool.execute("task-1:call-a",
-                Map.of("documentId", "doc-1"), state());
+        AgentToolResult result = tool.execute(Map.of("documentId", "doc-1"), state());
 
         assertThat(result.getStatus()).isEqualTo("success");
         assertThat(result.getData()).containsEntry("versionCount", 0);

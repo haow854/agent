@@ -12,7 +12,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -47,32 +46,14 @@ class AIOpsControllerTest {
     void getMetricsAllowsNonAdmin() throws Exception {
         when(monitoringService.getAllMetrics()).thenReturn(Map.of("requests", 12L));
 
-        mockMvc.perform(get("/api/ai/aiops/monitor"))
+        mockMvc.perform(get("/api/aiops/monitor"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.requests").value(12));
     }
 
     @Test
-    void metricWriteEndpointsAllowNonAdmin() throws Exception {
-        doNothing().when(monitoringService).incrementCounter("ai.requests", 2L);
-        doNothing().when(monitoringService).recordTimer("ai.request", 123L);
-
-        mockMvc.perform(post("/api/ai/aiops/metrics/counter")
-                        .param("name", "ai.requests")
-                        .param("delta", "2"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200));
-
-        mockMvc.perform(post("/api/ai/aiops/metrics/timer")
-                        .param("name", "ai.request")
-                        .param("duration", "123"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(200));
-    }
-
-    @Test
     void resetMetricsStillRequiresAdmin() {
-        assertThatThrownBy(() -> mockMvc.perform(post("/api/ai/aiops/metrics/reset")))
+        assertThatThrownBy(() -> mockMvc.perform(post("/api/aiops/metrics/reset")))
                 .hasRootCauseInstanceOf(SecurityException.class)
                 .hasMessageContaining("仅管理员可访问");
     }

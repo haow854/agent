@@ -12,27 +12,25 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.SessionCallback;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
  * The only persistent store of Agent tasks.
  *
- * <p>One key per task, {@code agent:task:{taskId}:checkpoint}. The metadata the
- * store itself compares — sequence, lease, status — is kept in flat hash fields
- * so a write can inspect it without decoding the snapshot; the snapshot travels
- * as one JSON field.</p>
+ * <p>One key per task, {@code agent:task:{taskId}:checkpoint}. The sequence the
+ * store compares is kept in a flat hash field so a write can inspect it without
+ * decoding the snapshot; the snapshot travels as one JSON field.</p>
  *
- * <p>A write succeeds only if the stored sequence is the one its author read and
- * the lease is still theirs. That pair is what keeps two writers from
- * interleaving entries into one session stream, which would rebuild into a
- * message chain with duplicated turns.</p>
+ * <p>A write succeeds only if the stored sequence is the one its author read. A
+ * run therefore stops at its next commit once the task is cancelled or deleted
+ * under it, and a cancellation never overwrites a step it did not see. That a
+ * task has only one run at a time is not decided here but by
+ * {@link TaskEventStream#beginRun}.</p>
  *
  * <p>The checkpoint's retention has to be no longer than the session history it
  * points at. A checkpoint that outlives its messages names a slice that can no
@@ -51,10 +49,7 @@ public class CheckpointStore {
 
     private static final String F_SCHEMA = "schemaVersion";
     private static final String F_SEQ = "seq";
-    private static final String F_LEASE_OWNER = "leaseOwner";
-    private static final String F_LEASE_EXPIRES = "leaseExpiresAt";
     private static final String F_UPDATED_AT = "updatedAt";
-    private static final String F_STATUS = "status";
     private static final String F_STATE = "state";
 
     @Autowired
@@ -66,29 +61,9 @@ public class CheckpointStore {
     @Value("${ai.agent.task-expiry-days:7}")
     private long taskTtlDays = 7L;
 
-    // Every commit renews the lease, so this has to outlast one step rather
-    // than a whole run: the longest single model call plus its tool batch.
-    @Value("${ai.agent.lease-seconds:180}")
-    private long leaseSeconds = 180L;
-
-    /** Identity for a lease this process is about to take. */
-    public String newLeaseOwner() {
-        return UUID.randomUUID().toString();
-    }
-
-    public long leaseDeadline() {
-        return System.currentTimeMillis() + Duration.ofSeconds(leaseSeconds).toMillis();
-    }
-
     /**
-     * Writes the first checkpoint of a task. Fails if one already exists, so a
-     * resubmission carrying the same idempotency key cannot start a second run
-     * over the id it derives.
-     *
-     * <p>The check and the write are two round trips rather than one
-     * transaction, which leaves a window: two submissions of one key arriving
-     * inside the same round trip both find nothing and both write. Closing it
-     * takes making the check and the claim a single operation.</p>
+     * Writes the first checkpoint of a task. Fails if one already exists: the
+     * idempotency key the id derives from was submitted before.
      */
     public boolean create(Checkpoint checkpoint) {
         String key = key(checkpoint.taskId());
@@ -120,55 +95,49 @@ public class CheckpointStore {
         return new Checkpoint(
                 schemaVersion,
                 asLong(fields.get(F_SEQ)),
-                asString(fields.get(F_LEASE_OWNER)),
-                asLong(fields.get(F_LEASE_EXPIRES)),
                 asLong(fields.get(F_UPDATED_AT)),
                 deserialize(asString(fields.get(F_STATE))));
     }
 
     /**
-     * Advances a task. Rejected when another writer has moved the sequence on,
-     * when the lease has changed hands, or when the task was cancelled in the
-     * meantime — a cancelled task never returns to running.
+     * Advances a task. Rejected when the task is gone or another writer has
+     * moved the sequence on since {@code checkpoint}'s predecessor was read.
      *
      * @return true if the write landed
      */
     public boolean save(Checkpoint checkpoint) {
-        return write(checkpoint, checkpoint.leaseOwner());
+        String key = key(checkpoint.taskId());
+        long expectedSeq = checkpoint.seq() - 1L;
+
+        Boolean committed = redisTemplate.execute(new SessionCallback<>() {
+            @Override
+            @SuppressWarnings({"rawtypes", "unchecked"})
+            public Boolean execute(RedisOperations operations) {
+                operations.watch(key);
+                Object stored = operations.opsForHash().get(key, F_SEQ);
+                if (stored == null || asLong(stored) != expectedSeq) {
+                    operations.unwatch();
+                    return false;
+                }
+                operations.multi();
+                write(operations, key, checkpoint);
+                return operations.exec() != null;
+            }
+        });
+        return Boolean.TRUE.equals(committed);
     }
 
     /**
-     * Advances a task without holding its lease. Only cancellation may do this:
-     * it comes from outside the run, and the sticky check on the stored status
-     * is what stops the running writer from undoing it.
-     */
-    public boolean saveWithoutLease(Checkpoint checkpoint) {
-        return write(checkpoint, null);
-    }
-
-    /**
-     * Takes the lease if it is free or has lapsed, returning the checkpoint the
-     * new owner should continue from.
+     * 运行推进一步：在 {@code previous} 之后写入 {@code state}。
      *
-     * @return the leased checkpoint, or null if the task is missing, finished,
-     *         or still held by a live writer
+     * @throws StaleCheckpointException 写不进去：任务在这期间被取消或删除了
      */
-    public Checkpoint acquireLease(String taskId, String owner) {
-        Checkpoint current = load(taskId);
-        if (current == null) {
-            return null;
+    public Checkpoint commit(Checkpoint previous, AgentState state) {
+        Checkpoint next = previous.next(state, System.currentTimeMillis());
+        if (!save(next)) {
+            throw new StaleCheckpointException("task changed under the run: " + state.getTaskId());
         }
-        if (current.state().getPhase() == AgentState.Phase.FINISHED) {
-            return null;
-        }
-        if (current.state().getPhase() != AgentState.Phase.PAUSED
-                && !current.leaseExpired(System.currentTimeMillis())) {
-            return null;
-        }
-        Checkpoint leased = current.withLease(owner, leaseDeadline(),
-                System.currentTimeMillis());
-        // Expect the sequence we read: whoever else took it first wins.
-        return write(leased, current.leaseOwner()) ? leased : null;
+        return next;
     }
 
     public List<Checkpoint> listByUser(Long userId) {
@@ -193,59 +162,13 @@ public class CheckpointStore {
         return Boolean.TRUE.equals(removed);
     }
 
-    /**
-     * @param expectedOwner lease the caller must still hold, or null to write
-     *                      without one
-     */
-    private boolean write(Checkpoint checkpoint, String expectedOwner) {
-        String key = key(checkpoint.taskId());
-        long expectedSeq = checkpoint.seq() - 1L;
-        String incomingStatus = checkpoint.state().getStatus().name();
-
-        Boolean committed = redisTemplate.execute(new SessionCallback<>() {
-            @Override
-            @SuppressWarnings({"rawtypes", "unchecked"})
-            public Boolean execute(RedisOperations operations) {
-                operations.watch(key);
-                Map<Object, Object> stored = operations.opsForHash().entries(key);
-                if (stored.isEmpty()) {
-                    operations.unwatch();
-                    return false;
-                }
-                if (asLong(stored.get(F_SEQ)) != expectedSeq) {
-                    operations.unwatch();
-                    return false;
-                }
-                if (expectedOwner != null
-                        && !expectedOwner.equals(asString(stored.get(F_LEASE_OWNER)))) {
-                    operations.unwatch();
-                    return false;
-                }
-                if (AgentState.TaskStatus.CANCELLED.name()
-                        .equals(asString(stored.get(F_STATUS)))
-                        && !AgentState.TaskStatus.CANCELLED.name().equals(incomingStatus)) {
-                    operations.unwatch();
-                    return false;
-                }
-
-                operations.multi();
-                write(operations, key, checkpoint);
-                return operations.exec() != null;
-            }
-        });
-        return Boolean.TRUE.equals(committed);
-    }
-
     @SuppressWarnings({"rawtypes", "unchecked"})
     private void write(RedisOperations operations, String key, Checkpoint checkpoint) {
         AgentState state = checkpoint.state();
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put(F_SCHEMA, checkpoint.schemaVersion());
         fields.put(F_SEQ, checkpoint.seq());
-        fields.put(F_LEASE_OWNER, checkpoint.leaseOwner());
-        fields.put(F_LEASE_EXPIRES, checkpoint.leaseExpiresAt());
         fields.put(F_UPDATED_AT, checkpoint.updatedAt());
-        fields.put(F_STATUS, state.getStatus().name());
         fields.put(F_STATE, serialize(state));
 
         operations.opsForHash().putAll(key, fields);

@@ -1,6 +1,6 @@
 package com.javaee.agentservice.model;
 
-import com.javaee.agentservice.llm.TokenUsage;
+import com.javaee.agentservice.context.TokenUsage;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -11,15 +11,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AgentStateTest {
 
     @Test
-    void statusAndPhaseCannotDisagree() {
+    void pausingAndResumingMovesThePendingCallsInAndOut() {
         AgentState state = running();
 
         state.pause(List.of(AgentState.Pending.askUser("call-1", "ask_user")));
         assertThat(state.getStatus()).isEqualTo(AgentState.TaskStatus.WAITING_USER);
-        assertThat(state.getPhase()).isEqualTo(AgentState.Phase.PAUSED);
         state.validate();
 
-        state.resumeFromPause(AgentState.Phase.TOOL_PENDING);
+        state.resume();
         assertThat(state.getStatus()).isEqualTo(AgentState.TaskStatus.RUNNING);
         assertThat(state.getPendingInteractions()).isEmpty();
         state.validate();
@@ -38,10 +37,8 @@ class AgentStateTest {
     void aPauseCarriesEveryCallOfTheBatchThatNeededTheUser() {
         AgentState state = running();
         state.pause(List.of(
-                AgentState.Pending.approval(
-                        "call-1", "delete_text", "fp-1", 999L),
-                AgentState.Pending.approval(
-                        "call-2", "delete_text", "fp-2", 999L)));
+                AgentState.Pending.approval("call-1", "delete_text"),
+                AgentState.Pending.approval("call-2", "delete_text")));
 
         assertThat(state.getPendingInteractions())
                 .extracting(AgentState.Pending::toolCallId)
@@ -50,13 +47,10 @@ class AgentStateTest {
     }
 
     @Test
-    void aRunningStateMayNotCarryPendingInteractions() {
-        AgentState state = running();
-        state.pause(List.of(AgentState.Pending.askUser("call-1", "ask_user")));
-        state.resumeFromPause(AgentState.Phase.MODEL_PENDING);
-
-        assertThat(state.getPendingInteractions()).isEmpty();
-        state.validate();
+    void onlyAPausedRunCanBeResumed() {
+        assertThatThrownBy(() -> running().resume())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("RUNNING");
     }
 
     @Test
@@ -64,9 +58,11 @@ class AgentStateTest {
         AgentState state = running();
         state.finish(AgentState.TaskStatus.SUCCEEDED, "completed", "done");
 
-        assertThatThrownBy(() -> state.enterPhase(AgentState.Phase.TOOL_PENDING))
+        assertThatThrownBy(() -> state.pause(List.of(AgentState.Pending.askUser("call-1", "ask_user"))))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("FINISHED");
+                .hasMessageContaining("SUCCEEDED");
+        assertThatThrownBy(() -> state.finish(AgentState.TaskStatus.FAILED, "run_failed", null))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -76,23 +72,11 @@ class AgentStateTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    /** Resume replays tool calls, so the same artifact can be reported twice. */
-    @Test
-    void artifactsAreDeduplicatedByReference() {
-        AgentState state = running();
-        state.recordArtifact(new AgentState.Artifact("documentId", "doc-1", "A"));
-        state.recordArtifact(new AgentState.Artifact("documentId", "doc-1", "A"));
-        state.recordArtifact(new AgentState.Artifact("documentId", "doc-2", "B"));
-
-        assertThat(state.getArtifacts()).extracting(AgentState.Artifact::ref)
-                .containsExactly("doc-1", "doc-2");
-    }
-
     @Test
     void everyLimitCanExhaustTheBudgetOnItsOwn() {
         AgentState iterations = running(config(2, 99));
-        iterations.chargeModelTurn(TokenUsage.zero());
-        iterations.chargeModelTurn(TokenUsage.zero());
+        iterations.chargeModelCall(TokenUsage.zero());
+        iterations.chargeModelCall(TokenUsage.zero());
         assertThat(iterations.budgetExhausted()).isTrue();
 
         AgentState toolCalls = running(config(99, 1));
@@ -109,7 +93,7 @@ class AgentStateTest {
     @Test
     void countsTokensWithoutStoppingTheRunOverThem() {
         AgentState state = running(config(99, 99));
-        state.chargeModelTurn(new TokenUsage(1_000_000L, 1_000_000L, 1));
+        state.chargeModelCall(new TokenUsage(1_000_000L, 0L, 1_000_000L));
 
         assertThat(state.budgetExhausted()).isFalse();
         assertThat(state.getBudget().usage().promptTokens()).isEqualTo(1_000_000L);

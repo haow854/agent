@@ -6,13 +6,10 @@ import com.javaee.documentservice.dto.DocumentCreateDTO;
 import com.javaee.documentservice.service.DocumentService;
 import com.javaee.documentservice.vo.DocumentVO;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * 新建一篇业务文档。
@@ -40,23 +37,15 @@ public class DocumentCreateTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         DocumentCreateDTO dto = new DocumentCreateDTO();
         dto.setTitle(normalizeTitle(ToolArgs.require(params, "title")));
         dto.setContent(ToolArgs.require(params, "content"));
         dto.setCategory(ToolArgs.valueOrDefault(
                 ToolArgs.asString(params.get("category")), "default"));
 
-        String documentId = derivedDocumentId(idempotencyKey);
-        try {
-            DocumentVO created = documentService.create(dto, state.getUserId(), documentId);
-            return result(created.getId(), dto.getTitle(), dto.getContent().length());
-        } catch (DuplicateKeyException alreadyCreated) {
-            // 同一次调用重放到了这里，文档上一次就建好了。
-            return result(documentId, dto.getTitle(), dto.getContent().length());
-        }
+        DocumentVO created = documentService.create(dto, state.getUserId());
+        return result(created.getId(), dto.getTitle(), dto.getContent().length());
     }
 
     private AgentToolResult result(String documentId, String title, int contentLength) {
@@ -73,16 +62,5 @@ public class DocumentCreateTool implements AgentTool {
     private String normalizeTitle(String title) {
         String normalized = title.replaceAll("[\\r\\n\\t]", " ").trim();
         return normalized.isBlank() ? "未命名文档" : normalized;
-    }
-
-    /**
-     * 从调用身份推出文档ID，重放撞主键而不是多建一篇。没有键就交给服务端生成。
-     */
-    private String derivedDocumentId(String idempotencyKey) {
-        if (ToolArgs.isBlank(idempotencyKey)) {
-            return null;
-        }
-        return UUID.nameUUIDFromBytes(idempotencyKey.getBytes(StandardCharsets.UTF_8))
-                .toString().replace("-", "");
     }
 }

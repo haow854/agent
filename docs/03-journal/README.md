@@ -8,6 +8,10 @@
 
 <!-- 新日志加在最上面 -->
 
+- [2026-11-20 · 模型输出流式，工具调用一收完整就执行](2026-11-20-streaming.md)
+- [2026-11-18 · 执行流程去掉断点续跑的遗留；接口和 AIOps 整理](2026-11-18-agent-loop-cleanup.md)
+- [2026-11-17 · 任务的生命周期归入 task 包；模型调用改用 openai-java；任务进度改为 SSE](2026-11-17-agent-task-service.md)
+- [2026-11-15 · Agent 主循环按五步拆分](2026-11-15-agent-loop.md)
 - [2026-11-15 · 首次部署到腾讯云](2026-11-15-first-deploy.md)
 - [2026-11-14 · 部署前第二次本地演练（含 HTTPS）](2026-11-14-rehearsal-https.md)
 - [2026-11-14 · HTTPS：Let's Encrypt 的 IP 证书](2026-11-14-https.md)

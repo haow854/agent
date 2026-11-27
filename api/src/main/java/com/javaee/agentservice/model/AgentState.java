@@ -1,7 +1,7 @@
 package com.javaee.agentservice.model;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
-import com.javaee.agentservice.llm.TokenUsage;
+import com.javaee.agentservice.context.TokenUsage;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -17,7 +17,7 @@ import java.util.List;
  * <p>Nothing here grows with the length of the run. The message chain lives in
  * the session history stream and is never copied in; what the run produced is
  * kept as references, not content. That bound is what makes it safe to rewrite
- * the whole snapshot on every step.</p>
+ * the whole snapshot every round.</p>
  *
  * <p>Jackson reads and writes the fields directly, so no setter has to exist for
  * persistence alone. Every mutation goes through a method that leaves the state
@@ -41,7 +41,6 @@ public class AgentState {
     private RunConfig config;
 
     private TaskStatus status;
-    private Phase phase;
     private String stoppedReason;
 
     private Budget budget;
@@ -54,6 +53,12 @@ public class AgentState {
 
     private long startedAt;
     private Long cancelledAt;
+
+    /**
+     * 启动当前这次运行的那次提交的幂等键。同一个键再提交，就是客户端在重连，
+     * 接上这次运行，不再开一次新的。
+     */
+    private String runKey;
 
     /** For Jackson, which populates the fields directly. Application code goes
      * through {@link #create}. */
@@ -71,7 +76,6 @@ public class AgentState {
         state.userId = userId;
         state.config = config;
         state.status = TaskStatus.RUNNING;
-        state.phase = Phase.MODEL_PENDING;
         state.budget = Budget.empty();
         state.startedAt = startedAt;
         return state;
@@ -84,22 +88,10 @@ public class AgentState {
 
     /**
      * Everything in the current batch that needs the user, collected so one
-     * batch costs one interruption. Empty unless {@link Phase#PAUSED}.
+     * batch costs one interruption. Empty unless {@link TaskStatus#WAITING_USER}.
      */
     public List<Pending> getPendingInteractions() {
         return List.copyOf(pendingInteractions);
-    }
-
-    public void enterPhase(Phase next) {
-        if (next == Phase.PAUSED || next == Phase.FINISHED) {
-            throw new IllegalArgumentException(
-                    "use pause() or finish() to reach " + next);
-        }
-        requireTransition(next);
-        status = TaskStatus.RUNNING;
-        phase = next;
-        pendingInteractions = new ArrayList<>();
-        stoppedReason = null;
     }
 
     /**
@@ -111,20 +103,16 @@ public class AgentState {
             throw new IllegalArgumentException(
                     "pause requires at least one pending interaction");
         }
-        requireTransition(Phase.PAUSED);
+        require(TaskStatus.RUNNING, "pause");
         status = TaskStatus.WAITING_USER;
-        phase = Phase.PAUSED;
         pendingInteractions = new ArrayList<>(interactions);
-        stoppedReason = null;
     }
 
     /** Resumes a paused run; the caller has already consumed what unblocked it. */
-    public void resumeFromPause(Phase next) {
-        if (phase != Phase.PAUSED) {
-            throw new IllegalStateException(
-                    "task is not paused: " + taskId + " (" + phase + ")");
-        }
-        enterPhase(next);
+    public void resume() {
+        require(TaskStatus.WAITING_USER, "resume");
+        status = TaskStatus.RUNNING;
+        pendingInteractions = new ArrayList<>();
     }
 
     public void finish(TaskStatus terminal, String stoppedReason, String answer) {
@@ -132,9 +120,11 @@ public class AgentState {
             throw new IllegalArgumentException(
                     "not a terminal status: " + terminal);
         }
-        requireTransition(Phase.FINISHED);
+        if (status.terminal()) {
+            throw new IllegalStateException(
+                    "task " + taskId + " already finished as " + status);
+        }
         status = terminal;
-        phase = Phase.FINISHED;
         pendingInteractions = new ArrayList<>();
         this.stoppedReason = stoppedReason;
         if (answer != null && !answer.isBlank()) {
@@ -145,8 +135,12 @@ public class AgentState {
         }
     }
 
-    public void chargeModelTurn(TokenUsage turn) {
-        budget = budget.withModelTurn(turn);
+    public void finish(StopReason reason, String answer) {
+        finish(reason.status(), reason.code(), answer);
+    }
+
+    public void chargeModelCall(TokenUsage spent) {
+        budget = budget.withModelCall(spent);
     }
 
     public void chargeToolCall() {
@@ -157,35 +151,24 @@ public class AgentState {
         this.answer = answer;
     }
 
+    /** 记下启动这次运行的提交，见 {@link #runKey}。 */
+    public void claimRun(String runKey) {
+        this.runKey = runKey;
+    }
+
     public void recordError(String lastError) {
         this.lastError = lastError;
     }
 
-    /**
-     * Adds a reference to something the run produced, ignoring one already
-     * recorded. Resume replays tool calls, so an idempotent tool re-run yields
-     * the same reference and must not be counted twice.
-     */
+    /** Adds a reference to something the run produced. */
     public void recordArtifact(Artifact artifact) {
-        if (artifact == null) {
-            return;
-        }
-        boolean known = artifacts.stream()
-                .anyMatch(existing -> existing.ref().equals(artifact.ref()));
-        if (!known) {
-            artifacts.add(artifact);
-        }
+        artifacts.add(artifact);
     }
 
     public boolean budgetExhausted() {
         return budget.exhausted(config);
     }
 
-    /**
-     * Checks the coupling between the two levels of the state machine. Status is
-     * what a caller is told; phase is where a resume picks up. They describe the
-     * same stop from different distances and may never disagree.
-     */
     public void validate() {
         if (taskId == null || taskId.isBlank()) {
             throw new IllegalStateException("taskId must not be blank");
@@ -193,22 +176,12 @@ public class AgentState {
         if (sessionId == null || sessionId.isBlank()) {
             throw new IllegalStateException("sessionId must not be blank");
         }
-        if (config == null || status == null || phase == null || budget == null) {
+        if (config == null || status == null || budget == null) {
             throw new IllegalStateException("state is incomplete: " + taskId);
         }
-        boolean consistent = switch (status) {
-            case RUNNING -> phase == Phase.MODEL_PENDING || phase == Phase.TOOL_PENDING;
-            case WAITING_USER -> phase == Phase.PAUSED;
-            case SUCCEEDED, FAILED, CANCELLED -> phase == Phase.FINISHED;
-        };
-        if (!consistent) {
+        if ((status == TaskStatus.WAITING_USER) == pendingInteractions.isEmpty()) {
             throw new IllegalStateException(
-                    "status " + status + " cannot hold phase " + phase
-                            + " for task " + taskId);
-        }
-        if ((phase == Phase.PAUSED) == pendingInteractions.isEmpty()) {
-            throw new IllegalStateException(
-                    "pending interactions exist exactly while PAUSED, violated by task "
+                    "pending interactions exist exactly while WAITING_USER, violated by task "
                             + taskId);
         }
     }
@@ -220,7 +193,6 @@ public class AgentState {
         copy.userId = userId;
         copy.config = config;
         copy.status = status;
-        copy.phase = phase;
         copy.stoppedReason = stoppedReason;
         copy.budget = budget;
         copy.answer = answer;
@@ -229,20 +201,24 @@ public class AgentState {
         copy.lastError = lastError;
         copy.startedAt = startedAt;
         copy.cancelledAt = cancelledAt;
+        copy.runKey = runKey;
         return copy;
     }
 
-    private void requireTransition(Phase next) {
-        if (!phase.canTransitionTo(next)) {
+    private void require(TaskStatus expected, String action) {
+        if (status != expected) {
             throw new IllegalStateException(
-                    "illegal phase transition " + phase + " -> " + next
-                            + " for task " + taskId);
+                    "cannot " + action + " task " + taskId + " while " + status);
         }
     }
 
-    /** What a caller is told. Terminal values distinguish how the run ended. */
+    /**
+     * Where the run stands. Which step a running run is on is not kept: that is
+     * in the message history, and nothing resumes a run mid-way.
+     */
     public enum TaskStatus {
         RUNNING,
+        /** Stopped until a user approves or answers. */
         WAITING_USER,
         SUCCEEDED,
         FAILED,
@@ -250,37 +226,6 @@ public class AgentState {
 
         public boolean terminal() {
             return this == SUCCEEDED || this == FAILED || this == CANCELLED;
-        }
-    }
-
-    /**
-     * Where the loop stopped. Every value except {@link #PAUSED} is derivable
-     * from the stream; the field exists so a resume need not scan to find out,
-     * and so that pausing — which the stream cannot express — has a home.
-     */
-    public enum Phase {
-        /** The chain is complete and the model is owed a turn. */
-        MODEL_PENDING,
-        /** The last assistant turn has tool calls still unanswered. */
-        TOOL_PENDING,
-        /** Stopped until a user approves or answers. */
-        PAUSED,
-        /** Terminal. Nothing may advance this run again. */
-        FINISHED;
-
-        public boolean canTransitionTo(Phase next) {
-            return switch (this) {
-                case MODEL_PENDING -> next == TOOL_PENDING
-                        || next == PAUSED || next == FINISHED;
-                // A batch of calls stays TOOL_PENDING until its last response
-                // lands, then the model is owed a turn.
-                case TOOL_PENDING -> next == TOOL_PENDING
-                        || next == MODEL_PENDING
-                        || next == PAUSED || next == FINISHED;
-                case PAUSED -> next == MODEL_PENDING
-                        || next == TOOL_PENDING || next == FINISHED;
-                case FINISHED -> false;
-            };
         }
     }
 
@@ -361,8 +306,8 @@ public class AgentState {
             return new Budget(0, 0, TokenUsage.zero());
         }
 
-        public Budget withModelTurn(TokenUsage turn) {
-            return new Budget(iterationsUsed + 1, toolCallsUsed, usage.plus(turn));
+        public Budget withModelCall(TokenUsage spent) {
+            return new Budget(iterationsUsed + 1, toolCallsUsed, usage.plus(spent));
         }
 
         public Budget withToolCall() {
@@ -406,18 +351,10 @@ public class AgentState {
      */
     public record Pending(
             Kind kind,
-            /** The call the run stopped on; what the user's answer unblocks. */
+            /** The call the run stopped on; what the user's answer or approval unblocks. */
             String toolCallId,
-            /**
-             * Carried so approval can be verified without a stream read: the
-             * fingerprint is taken over the tool name together with the
-             * parameters.
-             */
-            String toolName,
-            /** What the user's grant covers; compared against the call replayed. */
-            String paramsFingerprint,
-            /** Deadline for APPROVAL; zero when an answer never expires. */
-            long expiresAt
+            /** 用户的回答写进会话记录时要用。 */
+            String toolName
     ) {
         public Pending {
             if (kind == null) {
@@ -426,23 +363,14 @@ public class AgentState {
             if (toolCallId == null || toolCallId.isBlank()) {
                 throw new IllegalArgumentException("toolCallId must not be blank");
             }
-            if (kind == Kind.APPROVAL
-                    && (paramsFingerprint == null || paramsFingerprint.isBlank())) {
-                throw new IllegalArgumentException(
-                        "APPROVAL requires a params fingerprint");
-            }
         }
 
-        public static Pending approval(String toolCallId,
-                                       String toolName,
-                                       String paramsFingerprint,
-                                       long expiresAt) {
-            return new Pending(Kind.APPROVAL, toolCallId, toolName,
-                    paramsFingerprint, expiresAt);
+        public static Pending approval(String toolCallId, String toolName) {
+            return new Pending(Kind.APPROVAL, toolCallId, toolName);
         }
 
         public static Pending askUser(String toolCallId, String toolName) {
-            return new Pending(Kind.ASK_USER, toolCallId, toolName, null, 0L);
+            return new Pending(Kind.ASK_USER, toolCallId, toolName);
         }
 
         public enum Kind {

@@ -11,32 +11,44 @@
       "description": "文档创建、更新、删除、查询、版本控制等接口"
     },
     {
-      "name": "异步AI处理",
-      "description": "通过RabbitMQ异步执行AI模型请求"
+      "name": "Agent 记忆",
+      "description": "查看和删除 Agent 记住的事"
     },
     {
-      "name": "文档批注",
-      "description": "文档批注管理接口"
+      "name": "模型",
+      "description": "可用模型列表"
     },
     {
-      "name": "AI Agent",
-      "description": "AI Agent相关接口"
+      "name": "Agent 任务",
+      "description": "查询、取消、删除任务"
     },
     {
       "name": "文档评论",
       "description": "文档评论管理接口"
     },
     {
-      "name": "用户管理",
-      "description": "用户登录、注册、信息管理等接口"
-    },
-    {
-      "name": "AI处理",
-      "description": "可用模型列表"
-    },
-    {
       "name": "文件元数据",
       "description": "文件元数据查询接口"
+    },
+    {
+      "name": "Agent 任务流",
+      "description": "发消息并以 SSE 接收任务进度"
+    },
+    {
+      "name": "Agent 工具",
+      "description": "Agent 能调用的工具"
+    },
+    {
+      "name": "文档批注",
+      "description": "文档批注管理接口"
+    },
+    {
+      "name": "Agent 会话",
+      "description": "对话列表、消息历史、删除对话"
+    },
+    {
+      "name": "用户管理",
+      "description": "用户登录、注册、信息管理等接口"
     },
     {
       "name": "AIOps",
@@ -1146,157 +1158,7 @@
         }
       }
     },
-    "/api/ai/async/agent/tasks/{taskId}/continue": {
-      "post": {
-        "tags": [
-          "异步AI处理"
-        ],
-        "summary": "异步续接Agent任务",
-        "description": "提交续接到RabbitMQ，立即返回jobId",
-        "operationId": "submitAgentContinue",
-        "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "description": "任务ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentExecutionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultAsyncAIJobVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/async/agent/execute": {
-      "post": {
-        "tags": [
-          "异步AI处理"
-        ],
-        "summary": "异步Agent任务",
-        "description": "提交统一Agent任务到RabbitMQ，立即返回jobId",
-        "operationId": "submitAgent",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentExecutionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultAsyncAIJobVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/async/agent/approvals/confirm": {
-      "post": {
-        "tags": [
-          "异步AI处理"
-        ],
-        "summary": "异步确认危险操作",
-        "description": "提交审批确认到RabbitMQ，立即返回jobId",
-        "operationId": "submitAgentApproval",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentExecutionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultAsyncAIJobVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/aiops/metrics/timer": {
-      "post": {
-        "tags": [
-          "AIOps"
-        ],
-        "summary": "记录耗时",
-        "description": "记录耗时指标",
-        "operationId": "recordTimer",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "query",
-            "description": "指标名称",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "duration",
-            "in": "query",
-            "description": "耗时(ms)",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultVoid"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/aiops/metrics/reset": {
+    "/api/aiops/metrics/reset": {
       "post": {
         "tags": [
           "AIOps"
@@ -1318,51 +1180,7 @@
         }
       }
     },
-    "/api/ai/aiops/metrics/counter": {
-      "post": {
-        "tags": [
-          "AIOps"
-        ],
-        "summary": "记录计数器",
-        "description": "记录计数器指标",
-        "operationId": "incrementCounter",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "query",
-            "description": "指标名称",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "delta",
-            "in": "query",
-            "description": "增量",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64",
-              "default": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultVoid"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/aiops/faults/{faultId}/resolve": {
+    "/api/aiops/faults/{faultId}/resolve": {
       "post": {
         "tags": [
           "AIOps"
@@ -1395,13 +1213,86 @@
         }
       }
     },
-    "/api/ai/agent/tasks/{taskId}/continue": {
+    "/api/agent/tasks": {
+      "get": {
+        "tags": [
+          "Agent 任务"
+        ],
+        "summary": "列出最近的任务",
+        "description": "普通用户看自己的；管理员不带 userId 看全部，带了看那个用户的",
+        "operationId": "list_2",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultListAgentTaskResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
-          "AI Agent"
+          "Agent 任务流"
         ],
-        "summary": "续接Agent任务",
-        "description": "对处于 action_required 状态的任务补充信息后继续执行",
+        "summary": "开一个新任务",
+        "description": "响应是任务的进度流。同一个 idempotencyKey 再提交是客户端在重连：按 Last-Event-ID 接上，不再跑一遍",
+        "operationId": "submit",
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/tasks/{taskId}/continue": {
+      "post": {
+        "tags": [
+          "Agent 任务流"
+        ],
+        "summary": "回答提问或批准操作，让任务接着跑",
+        "description": "响应是任务的进度流。同一个 idempotencyKey 再提交是客户端在重连",
         "operationId": "continueTask",
         "parameters": [
           {
@@ -1411,176 +1302,21 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AgentExecutionRequest"
-              }
-            }
           },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultAgentTaskResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/agent/tasks/{taskId}/cancel": {
-      "post": {
-        "tags": [
-          "AI Agent"
-        ],
-        "summary": "取消Agent任务",
-        "description": "在主循环下一次迭代入口生效；终态任务不会被覆盖",
-        "operationId": "cancelTask",
-        "parameters": [
           {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultBoolean"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/agent/tasks/{taskId}/approvals/cancel": {
-      "post": {
-        "tags": [
-          "AI Agent"
-        ],
-        "summary": "取消危险操作",
-        "description": "用户拒绝危险操作时取消挂起的任务",
-        "operationId": "cancelApproval",
-        "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultBoolean"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/agent/session/{sessionId}/end": {
-      "post": {
-        "tags": [
-          "AI Agent"
-        ],
-        "summary": "结束对话",
-        "description": "结束指定对话",
-        "operationId": "endSession",
-        "parameters": [
-          {
-            "name": "sessionId",
-            "in": "path",
-            "description": "对话ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultBoolean"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/agent/session/start": {
-      "post": {
-        "tags": [
-          "AI Agent"
-        ],
-        "summary": "开始对话",
-        "description": "创建新的对话会话",
-        "operationId": "startSession",
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "query",
-            "description": "用户ID",
+            "name": "Last-Event-ID",
+            "in": "header",
             "required": false,
             "schema": {
-              "type": "string",
-              "default": "default"
+              "type": "string"
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultString"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/agent/approvals/confirm": {
-      "post": {
-        "tags": [
-          "AI Agent"
-        ],
-        "summary": "确认危险操作",
-        "description": "携带 taskId 与 approvedToolCallIds 继续执行原挂起任务",
-        "operationId": "confirmApproval",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AgentExecutionRequest"
+                "$ref": "#/components/schemas/ContinueTaskRequest"
               }
             }
           },
@@ -1592,7 +1328,71 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResultAgentTaskResponse"
+                  "$ref": "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/tasks/{taskId}/cancel": {
+      "post": {
+        "tags": [
+          "Agent 任务"
+        ],
+        "summary": "取消任务",
+        "description": "运行中的任务在下一次写 checkpoint 时停下；已结束的任务不受影响",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/tasks/{taskId}/approvals/cancel": {
+      "post": {
+        "tags": [
+          "Agent 任务"
+        ],
+        "summary": "拒绝待批准的操作",
+        "description": "一批操作是一起批准的，拒绝就取消整个任务",
+        "operationId": "rejectApprovals",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultBoolean"
                 }
               }
             }
@@ -1660,6 +1460,28 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ResultUserVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models": {
+      "get": {
+        "tags": [
+          "模型"
+        ],
+        "summary": "获取可用模型列表",
+        "description": "配置里的全部模型；没配 API key 的 available 为 false",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultListMapStringObject"
                 }
               }
             }
@@ -2405,62 +2227,7 @@
         }
       }
     },
-    "/api/ai/models": {
-      "get": {
-        "tags": [
-          "AI处理"
-        ],
-        "summary": "获取可用模型列表",
-        "description": "获取所有可用的AI模型列表及其详细信息",
-        "operationId": "getModels",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultListMapStringObject"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/async/jobs/{jobId}": {
-      "get": {
-        "tags": [
-          "异步AI处理"
-        ],
-        "summary": "查询异步任务",
-        "description": "根据jobId查询任务状态和执行结果",
-        "operationId": "getJob",
-        "parameters": [
-          {
-            "name": "jobId",
-            "in": "path",
-            "description": "异步任务ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultAsyncAIJobVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/aiops/monitor": {
+    "/api/aiops/monitor": {
       "get": {
         "tags": [
           "AIOps"
@@ -2482,7 +2249,7 @@
         }
       }
     },
-    "/api/ai/aiops/health": {
+    "/api/aiops/health": {
       "get": {
         "tags": [
           "AIOps"
@@ -2504,7 +2271,7 @@
         }
       }
     },
-    "/api/ai/aiops/faults": {
+    "/api/aiops/faults": {
       "get": {
         "tags": [
           "AIOps"
@@ -2526,7 +2293,7 @@
         }
       }
     },
-    "/api/ai/aiops/detect": {
+    "/api/aiops/detect": {
       "get": {
         "tags": [
           "AIOps"
@@ -2548,36 +2315,14 @@
         }
       }
     },
-    "/api/ai/agent/workbench/overview": {
+    "/api/agent/tools": {
       "get": {
         "tags": [
-          "AI Agent"
+          "Agent 工具"
         ],
-        "summary": "Agent工作台总览",
-        "description": "聚合工具列表、用户对话和最近Agent任务用于前端展示",
-        "operationId": "workbenchOverview",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultMapStringObject"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/agent/tools": {
-      "get": {
-        "tags": [
-          "AI Agent"
-        ],
-        "summary": "获取Agent工具列表",
-        "description": "获取统一Agent可调用的全部工具能力",
-        "operationId": "listTools",
+        "summary": "列出全部工具",
+        "description": "名称、说明和参数定义",
+        "operationId": "list_1",
         "responses": {
           "200": {
             "description": "OK",
@@ -2592,48 +2337,14 @@
         }
       }
     },
-    "/api/ai/agent/tasks": {
+    "/api/agent/tasks/{taskId}": {
       "get": {
         "tags": [
-          "AI Agent"
+          "Agent 任务"
         ],
-        "summary": "列出Agent任务历史",
-        "description": "按当前用户列出最近的任务快照，管理员可查看全部",
-        "operationId": "listTasks",
-        "parameters": [
-          {
-            "name": "userId",
-            "in": "query",
-            "description": "管理员可指定 userId，留空表示当前用户",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResultListAgentTaskResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/ai/agent/tasks/{taskId}": {
-      "get": {
-        "tags": [
-          "AI Agent"
-        ],
-        "summary": "查询Agent任务快照",
-        "description": "返回指定 taskId 的任务执行计划、工具结果与时间线",
-        "operationId": "getTask",
+        "summary": "查询任务快照",
+        "description": "状态、答复、每一步的工具调用和结果",
+        "operationId": "get",
         "parameters": [
           {
             "name": "taskId",
@@ -2659,11 +2370,10 @@
       },
       "delete": {
         "tags": [
-          "AI Agent"
+          "Agent 任务"
         ],
-        "summary": "删除Agent任务",
-        "description": "从注册表中彻底删除任务快照",
-        "operationId": "deleteTask",
+        "summary": "删除任务",
+        "operationId": "delete_2",
         "parameters": [
           {
             "name": "taskId",
@@ -2688,14 +2398,62 @@
         }
       }
     },
-    "/api/ai/agent/sessions": {
+    "/api/agent/tasks/{taskId}/events": {
       "get": {
         "tags": [
-          "AI Agent"
+          "Agent 任务流"
+        ],
+        "summary": "接上任务的进度流",
+        "description": "刷新、换设备时用。游标取 Last-Event-ID 请求头或 after 参数；没有游标就从这次运行的开头补发",
+        "operationId": "events",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/sessions": {
+      "get": {
+        "tags": [
+          "Agent 会话"
         ],
         "summary": "列出会话",
-        "description": "按最近使用排序，含标题与最后一个任务ID",
-        "operationId": "listSessions",
+        "description": "最近使用的在前，含标题和最后一个任务的 id",
+        "operationId": "list_3",
         "responses": {
           "200": {
             "description": "OK",
@@ -2710,19 +2468,17 @@
         }
       }
     },
-    "/api/ai/agent/session/{sessionId}/history": {
+    "/api/agent/sessions/{sessionId}/history": {
       "get": {
         "tags": [
-          "AI Agent"
+          "Agent 会话"
         ],
-        "summary": "获取对话历史",
-        "description": "获取对话的消息历史",
-        "operationId": "getSessionHistory",
+        "summary": "会话的消息历史",
+        "operationId": "history",
         "parameters": [
           {
             "name": "sessionId",
             "in": "path",
-            "description": "对话ID",
             "required": true,
             "schema": {
               "type": "string"
@@ -2743,14 +2499,13 @@
         }
       }
     },
-    "/api/ai/agent/memory": {
+    "/api/agent/memory": {
       "get": {
         "tags": [
-          "AI Agent"
+          "Agent 记忆"
         ],
         "summary": "列出我的记忆",
-        "description": "Agent 跨会话记住的用户事实",
-        "operationId": "listMemory",
+        "operationId": "list_4",
         "responses": {
           "200": {
             "description": "OK",
@@ -2809,19 +2564,50 @@
         }
       }
     },
-    "/api/ai/agent/memory/{name}": {
+    "/api/agent/sessions/{sessionId}": {
       "delete": {
         "tags": [
-          "AI Agent"
+          "Agent 会话"
+        ],
+        "summary": "删除会话",
+        "description": "连同消息历史一起删除",
+        "operationId": "delete_3",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agent/memory/{name}": {
+      "delete": {
+        "tags": [
+          "Agent 记忆"
         ],
         "summary": "删除一条记忆",
         "description": "按 name 删除",
-        "operationId": "deleteMemory",
+        "operationId": "delete_4",
         "parameters": [
           {
             "name": "name",
             "in": "path",
-            "description": "记忆的 name",
             "required": true,
             "schema": {
               "type": "string"
@@ -3341,7 +3127,7 @@
           }
         }
       },
-      "AgentExecutionRequest": {
+      "NewTaskRequest": {
         "type": "object",
         "properties": {
           "task": {
@@ -3349,10 +3135,6 @@
           },
           "sessionId": {
             "type": "string"
-          },
-          "userId": {
-            "type": "integer",
-            "format": "int64"
           },
           "model": {
             "type": "string"
@@ -3363,273 +3145,37 @@
           "workspace": {
             "type": "string"
           },
-          "returnIntermediateSteps": {
-            "type": "boolean"
-          },
-          "context": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
-          },
-          "taskId": {
-            "type": "string"
-          },
           "idempotencyKey": {
             "type": "string"
-          },
-          "approvedToolCallIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          }
+        }
+      },
+      "SseEmitter": {
+        "type": "object",
+        "properties": {
+          "timeout": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ContinueTaskRequest": {
+        "type": "object",
+        "properties": {
+          "idempotencyKey": {
+            "type": "string"
           },
           "userInputs": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             }
-          }
-        }
-      },
-      "AsyncAIJobVO": {
-        "type": "object",
-        "properties": {
-          "jobId": {
-            "type": "string"
           },
-          "type": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "userId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "status": {
-            "type": "string"
-          },
-          "submittedAt": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "startedAt": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "finishedAt": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "result": {
-            "type": "object"
-          },
-          "error": {
-            "type": "string"
-          }
-        }
-      },
-      "ResultAsyncAIJobVO": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/AsyncAIJobVO"
-          },
-          "timestamp": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "AgentTaskResponse": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "phase": {
-            "type": "string"
-          },
-          "taskId": {
-            "type": "string"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "task": {
-            "type": "string"
-          },
-          "documentId": {
-            "type": "string"
-          },
-          "answer": {
-            "type": "string"
-          },
-          "userId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "steps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StepResponse"
-            }
-          },
-          "artifacts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Artifact"
-            }
-          },
-          "availableTools": {
+          "approvedToolCallIds": {
             "type": "array",
             "items": {
               "type": "string"
             }
-          },
-          "iterations": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "toolCallCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "promptTokens": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "cachedPromptTokens": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "completionTokens": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "stoppedReason": {
-            "type": "string"
-          },
-          "durationMs": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "cancelledAt": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "savedAt": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "pending": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PendingResponse"
-            }
-          },
-          "message": {
-            "type": "string"
-          },
-          "currentStatus": {
-            "type": "string"
-          },
-          "retryAfterMs": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "Artifact": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string"
-          },
-          "ref": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "PendingResponse": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string"
-          },
-          "toolCallId": {
-            "type": "string"
-          },
-          "toolName": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "question": {
-            "type": "string"
-          },
-          "params": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
-          }
-        }
-      },
-      "ResultAgentTaskResponse": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/AgentTaskResponse"
-          },
-          "timestamp": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "StepResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "toolName": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "durationMs": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "requiresApproval": {
-            "type": "boolean"
           }
         }
       },
@@ -3645,6 +3191,31 @@
           },
           "data": {
             "type": "boolean"
+          },
+          "timestamp": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ResultListMapStringObject": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
           },
           "timestamp": {
             "type": "integer",
@@ -3826,31 +3397,6 @@
           }
         }
       },
-      "ResultListMapStringObject": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "object"
-              }
-            }
-          },
-          "timestamp": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "AgentToolDefinition": {
         "type": "object",
         "properties": {
@@ -3925,6 +3471,139 @@
           }
         }
       },
+      "AgentTaskResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepResponse"
+            }
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            }
+          },
+          "availableTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "iterations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toolCallCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "promptTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cachedPromptTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completionTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stoppedReason": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cancelledAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "savedAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingResponse"
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "currentStatus": {
+            "type": "string"
+          },
+          "retryAfterMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Artifact": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PendingResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          }
+        }
+      },
       "ResultListAgentTaskResponse": {
         "type": "object",
         "properties": {
@@ -3940,6 +3619,49 @@
             "items": {
               "$ref": "#/components/schemas/AgentTaskResponse"
             }
+          },
+          "timestamp": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StepResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requiresApproval": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ResultAgentTaskResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AgentTaskResponse"
           },
           "timestamp": {
             "type": "integer",

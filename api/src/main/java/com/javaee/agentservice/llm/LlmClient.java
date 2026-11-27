@@ -1,181 +1,350 @@
 package com.javaee.agentservice.llm;
 
+import com.javaee.agentservice.context.AssistantMessage;
+import com.javaee.agentservice.context.ChatMessage;
+import com.javaee.agentservice.context.ModelToolDefinition;
+import com.javaee.agentservice.context.SystemMessage;
+import com.javaee.agentservice.context.TokenUsage;
+import com.javaee.agentservice.context.ToolMessage;
+import com.javaee.agentservice.context.UserMessage;
 import com.javaee.agentservice.config.MultiModelConfig;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.metadata.Usage;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.openai.metadata.OpenAiUsage;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
+import com.openai.client.OpenAIClient;
+import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.core.JsonValue;
+import com.openai.models.FunctionDefinition;
+import com.openai.models.FunctionParameters;
+import com.openai.models.chat.completions.ChatCompletion;
+import com.openai.core.http.StreamResponse;
+import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam;
+import com.openai.models.chat.completions.ChatCompletionChunk;
+import com.openai.models.chat.completions.ChatCompletionCreateParams;
+import com.openai.models.chat.completions.ChatCompletionFunctionTool;
+import com.openai.models.chat.completions.ChatCompletionMessage;
+import com.openai.models.chat.completions.ChatCompletionMessageFunctionToolCall;
+import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
+import com.openai.models.chat.completions.ChatCompletionStreamOptions;
+import com.openai.models.chat.completions.ChatCompletionSystemMessageParam;
+import com.openai.models.chat.completions.ChatCompletionTool;
+import com.openai.models.chat.completions.ChatCompletionToolMessageParam;
+import com.openai.models.chat.completions.ChatCompletionUserMessageParam;
+import com.openai.models.completions.CompletionUsage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
 
 /**
  * One way to reach a chat model, shared by everything in this service that needs
  * one. Neither the agent loop nor the chat endpoints own it; both are callers.
  *
- * <p>Goes through Spring AI, and preserves typed assistant and tool-response
- * messages on the way.</p>
+ * <p>Speaks the OpenAI protocol through openai-java, and is the only class that
+ * sees the SDK's types: everything else works with {@link ChatMessage}. What
+ * DeepSeek and Qwen add beyond the protocol — the reasoning text — is read off
+ * the response's additional properties here.</p>
+ *
+ * <p>The models are the ones in {@code ai.models}; one client is built per
+ * model that has an API key, when the application starts.</p>
+ *
+ * <p>Retries are the SDK's: 408, 409, 429, 5xx and I/O errors are retried with
+ * exponential backoff and jitter, honouring {@code Retry-After}. Anything else
+ * reaches the caller as the SDK's exception for that status. The SDK retries
+ * only until a response arrives: a stream that breaks after it started is not
+ * retried.</p>
  */
 @Component
 public class LlmClient {
 
-    @Autowired
-    private MultiModelConfig multiModelConfig;
+    private static final Logger log = LoggerFactory.getLogger(LlmClient.class);
 
-    @Value("${spring.ai.openai.api-key:}")
-    private String defaultApiKey;
+    /** Where DeepSeek and Qwen put the reasoning text. Not part of the OpenAI protocol. */
+    private static final String REASONING_CONTENT = "reasoning_content";
 
-    @Value("${spring.ai.openai.base-url:}")
-    private String defaultBaseUrl;
+    /** 有 key 的模型才有客户端；键是模型名。 */
+    private final Map<String, OpenAIClient> clients = new HashMap<>();
 
-    private final Map<String, ConfiguredModel> models = new ConcurrentHashMap<>();
-
-    /**
-     * One model turn. Usage comes back with the message rather than through a
-     * side channel, because what a run has spent is a limiter input and has to
-     * be charged in the same step that produced it.
-     */
-    public record ModelTurn(AssistantMessage message, TokenUsage usage) {
-    }
-
-    public record ModelInfo(String code, String name, String provider, boolean available) {
-    }
-
-    public ModelTurn complete(String modelCode,
-                              List<Message> messages,
-                              List<ModelToolDefinition> tools,
-                              boolean parallelToolCalls) {
-        ChatResponse response =
-                call(modelCode, messages, tools, "auto", parallelToolCalls);
-        return new ModelTurn(response.getResult().getOutput(), usageOf(response));
-    }
-
-    /** Providers may omit usage; an absent count is zero, never an error. */
-    private TokenUsage usageOf(ChatResponse response) {
-        Usage usage = response.getMetadata() == null
-                ? null : response.getMetadata().getUsage();
-        if (usage == null) {
-            return new TokenUsage(0L, 0L, 1);
-        }
-        return new TokenUsage(
-                usage.getPromptTokens() == null ? 0L : usage.getPromptTokens(),
-                cachedPromptTokens(usage),
-                usage.getGenerationTokens() == null ? 0L : usage.getGenerationTokens(),
-                1);
+    public LlmClient(MultiModelConfig config) {
+        config.getModels().forEach((model, settings) -> {
+            if (settings.available()) {
+                clients.put(model, OpenAIOkHttpClient.builder()
+                        .apiKey(settings.getApiKey())
+                        .baseUrl(settings.getBaseUrl())
+                        .build());
+            }
+        });
     }
 
     /**
-     * How much of the prompt the provider served from its prefix cache.
+     * 调一次模型 API 的结果：模型的回复，加上这次调用的用量。
      *
-     * <p>Read off the provider's own type rather than the common interface,
-     * which carries three counts and not this one. An endpoint that speaks the
-     * OpenAI protocol without caching it reports nothing, and nothing is zero
-     * rather than an error: the caller reads this as a ratio, and a provider
-     * that caches nothing has truthfully cached nothing.</p>
+     * <p>回复是消息链上的一条消息，用量是这次请求的花费，不属于对话，所以两者分开装。
+     * 用量和回复一起回来、不走旁路，因为它是预算的输入，要在产生它的同一步里记账。</p>
+     *
+     * @param end 回复是怎么结束的；不是 {@link End#COMPLETE} 时回复不完整
      */
-    private long cachedPromptTokens(Usage usage) {
-        if (!(usage instanceof OpenAiUsage openAiUsage)) {
-            return 0L;
-        }
-        Long cached = openAiUsage.getPromptTokensDetailsCachedTokens();
-        return cached == null ? 0L : cached;
+    public record ModelResponse(AssistantMessage message, TokenUsage usage, End end) {
     }
 
-    /** 一问一答，不给工具。null 或空的 modelCode 选默认模型。 */
-    public String completeText(String modelCode, String prompt) {
-        ChatResponse response = call(modelCode,
-                List.of(new UserMessage(prompt == null ? "" : prompt)), null, null, null);
-        String content = response.getResult().getOutput().getContent();
-        return content == null ? "" : content;
+    /** 一次回复怎么结束的。 */
+    public enum End {
+        /** 模型说完了。 */
+        COMPLETE,
+        /** 输出到了长度上限被截断（{@code finish_reason=length}）。 */
+        TRUNCATED,
+        /** 流式输出中途断开，回复里只有断开前收完整的部分。 */
+        INTERRUPTED
     }
 
-    public List<ModelInfo> availableModels() {
-        List<ModelInfo> result = new ArrayList<>();
-        for (ModelType type : ModelType.values()) {
-            MultiModelConfig.ModelConfig config = multiModelConfig.getOpenai().get(type.getCode());
-            // 没有配置项等于用不了：createModel 现在会直接拒绝这个 code。
-            boolean enabled = config != null && config.isEnabled();
-            result.add(new ModelInfo(type.getCode(), type.getName(), "openai", enabled));
-        }
-        return List.copyOf(result);
+    /**
+     * 流式调用时模型输出到达的回调，都在调用 {@link #stream} 的线程上按到达顺序调用。
+     */
+    public interface StreamListener {
+
+        /** 推理内容的一个分片。 */
+        void onReasoning(String text);
+
+        /** 正文的一个分片。 */
+        void onText(String text);
+
+        /** 一个工具调用收完整了，模型可能还在继续输出。 */
+        void onToolCall(AssistantMessage.ToolCall call);
     }
 
-    private ChatResponse call(String modelCode,
-                              List<Message> messages,
-                              List<ModelToolDefinition> tools,
-                              String toolChoice,
-                              Boolean parallelToolCalls) {
-        ConfiguredModel configured = models.computeIfAbsent(normalizeModelCode(modelCode), this::createModel);
-
-        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()
-                .withModel(configured.apiModel())
-                .withProxyToolCalls(true);
-        if (tools != null && !tools.isEmpty()) {
-            options.withTools(toSpringTools(tools))
-                    .withToolChoice(isBlank(toolChoice) ? "auto" : toolChoice)
-                    .withParallelToolCalls(parallelToolCalls);
-        }
-
-        ChatResponse response = configured.chatModel().call(new Prompt(messages, options.build()));
-        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
-            throw new IllegalStateException("Model returned an empty response");
-        }
-        return response;
+    /** @param tools 这一轮给模型的工具；空列表就是不给 */
+    public ModelResponse complete(String model,
+                                  List<ChatMessage> messages,
+                                  List<ModelToolDefinition> tools) {
+        ChatCompletion completion = client(model).chat().completions()
+                .create(params(model, messages, tools).build());
+        ChatCompletion.Choice choice = completion.choices().get(0);
+        ChatCompletionMessage reply = choice.message();
+        List<AssistantMessage.ToolCall> calls = reply.toolCalls().orElse(List.of()).stream()
+                .map(ChatCompletionMessageToolCall::asFunction)
+                .map(call -> new AssistantMessage.ToolCall(
+                        call.id(), call.function().name(), call.function().arguments()))
+                .toList();
+        // 用量是预算的输入，缺了就报错，不当成 0
+        CompletionUsage usage = completion.usage().orElseThrow();
+        return new ModelResponse(
+                new AssistantMessage(reply.content().orElse(""),
+                        reasoningOf(reply._additionalProperties()), calls),
+                usageOf(usage),
+                ChatCompletion.Choice.FinishReason.LENGTH.equals(choice.finishReason())
+                        ? End.TRUNCATED : End.COMPLETE);
     }
 
-    private ConfiguredModel createModel(String modelCode) {
-        MultiModelConfig.ModelConfig config = multiModelConfig.getOpenai().get(modelCode);
-        // 认不出就当场停。旧 checkpoint 里存着已经删掉的 code，落到兜底配置上就会
-        // 带着一个不存在的模型名去请求，报错位置离原因很远。
-        if (config == null) {
-            throw new IllegalStateException("Unknown model: " + modelCode
-                    + "; configured models are " + multiModelConfig.getOpenai().keySet());
-        }
-        if (!config.isEnabled()) {
-            throw new IllegalStateException("Model is disabled: " + modelCode);
+    /**
+     * 流式调用：推理和正文每来一个分片就交给 {@code listener}，工具调用一收完整就交出去，
+     * 不等模型说完。返回的回复和 {@link #complete} 一样是完整的一条。
+     *
+     * <p>工具调用按 {@code index} 分片到达。下一个 {@code index} 开始，或者收到
+     * {@code finish_reason} 为 {@code tool_calls}、{@code stop}，前一个才算收完整；
+     * 到了长度上限或者流断开时正在收的那个参数不完整，丢掉，不交出去。</p>
+     *
+     * <p>流中途断开时：一个调用都没交出去，照常抛异常；交出去过，调用方已经在执行它们了，
+     * 不能当它们没发生，所以不抛，带着它们以 {@link End#INTERRUPTED} 返回。用量在最后一个
+     * 分片里，断开的那次拿不到，记 0。</p>
+     */
+    public ModelResponse stream(String model,
+                                List<ChatMessage> messages,
+                                List<ModelToolDefinition> tools,
+                                StreamListener listener) {
+        ChatCompletionCreateParams params = params(model, messages, tools)
+                .streamOptions(ChatCompletionStreamOptions.builder().includeUsage(true).build())
+                .build();
+        StringBuilder reasoning = new StringBuilder();
+        StringBuilder text = new StringBuilder();
+        List<AssistantMessage.ToolCall> calls = new ArrayList<>();
+        PartialCall receiving = null;
+        CompletionUsage usage = null;
+        End end = null;
+
+        try (StreamResponse<ChatCompletionChunk> stream =
+                     client(model).chat().completions().createStreaming(params)) {
+            Iterator<ChatCompletionChunk> chunks = stream.stream().iterator();
+            while (chunks.hasNext()) {
+                ChatCompletionChunk chunk = chunks.next();
+                // DeepSeek 把用量放在带 finish_reason 的那片里，OpenAI 放在之后一个没有 choices 的片里
+                if (chunk.usage().isPresent()) {
+                    usage = chunk.usage().get();
+                }
+                for (ChatCompletionChunk.Choice choice : chunk.choices()) {
+                    ChatCompletionChunk.Choice.Delta delta = choice.delta();
+                    // 推理内容逐片出现在额外属性里，SDK 不会帮着拼，自己拼
+                    String reasoningPiece = reasoningOf(delta._additionalProperties());
+                    if (!reasoningPiece.isEmpty()) {
+                        reasoning.append(reasoningPiece);
+                        listener.onReasoning(reasoningPiece);
+                    }
+                    String textPiece = delta.content().orElse("");
+                    if (!textPiece.isEmpty()) {
+                        text.append(textPiece);
+                        listener.onText(textPiece);
+                    }
+                    for (ChatCompletionChunk.Choice.Delta.ToolCall piece : delta.toolCalls().orElse(List.of())) {
+                        if (receiving == null || receiving.index != piece.index()) {
+                            if (receiving != null) {
+                                calls.add(receiving.handOut(listener));
+                            }
+                            receiving = new PartialCall(piece.index());
+                        }
+                        receiving.add(piece);
+                    }
+                    if (choice.finishReason().isPresent()) {
+                        ChatCompletionChunk.Choice.FinishReason reason = choice.finishReason().get();
+                        boolean said = ChatCompletionChunk.Choice.FinishReason.TOOL_CALLS.equals(reason)
+                                || ChatCompletionChunk.Choice.FinishReason.STOP.equals(reason);
+                        if (receiving != null && said) {
+                            calls.add(receiving.handOut(listener));
+                        }
+                        receiving = null;
+                        end = ChatCompletionChunk.Choice.FinishReason.LENGTH.equals(reason)
+                                ? End.TRUNCATED : End.COMPLETE;
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            if (calls.isEmpty()) {
+                throw e;
+            }
+            log.warn("Model stream broke after {} tool call(s) were handed out", calls.size(), e);
+            if (end == null) {
+                end = End.INTERRUPTED;
+            }
         }
 
-        String apiKey = isBlank(config.getApiKey()) ? defaultApiKey : config.getApiKey();
-        String baseUrl = isBlank(config.getBaseUrl()) ? defaultBaseUrl : config.getBaseUrl();
-        if (isBlank(apiKey) || isBlank(baseUrl)) {
-            throw new IllegalStateException("Missing API configuration for model: " + modelCode);
+        AssistantMessage reply = new AssistantMessage(text.toString(), reasoning.toString(), calls);
+        if (end == null) {
+            // 流结束了却没收到 finish_reason：和断开一样，回复不完整
+            if (calls.isEmpty()) {
+                throw new IllegalStateException("Model stream ended before the reply finished");
+            }
+            log.warn("Model stream ended without a finish reason after {} tool call(s)", calls.size());
+            end = End.INTERRUPTED;
         }
-        return new ConfiguredModel(new OpenAiChatModel(new OpenAiApi(baseUrl, apiKey)),
-                isBlank(config.getModel()) ? modelCode : config.getModel());
+        if (usage == null) {
+            // 用量是预算的输入，缺了就报错；只有调用已经交出去时才记 0，理由同上
+            if (calls.isEmpty()) {
+                throw new IllegalStateException("Model stream carried no usage");
+            }
+            return new ModelResponse(reply, TokenUsage.zero(), end);
+        }
+        return new ModelResponse(reply, usageOf(usage), end);
     }
 
-    private List<OpenAiApi.FunctionTool> toSpringTools(List<ModelToolDefinition> tools) {
-        List<OpenAiApi.FunctionTool> result = new ArrayList<>();
-        for (ModelToolDefinition tool : tools) {
-            OpenAiApi.FunctionTool.Function function = new OpenAiApi.FunctionTool.Function(
-                    tool.description(),
-                    tool.name(),
-                    tool.parameters()
-            );
-            result.add(new OpenAiApi.FunctionTool(function));
+    /** 正在分片到达的一个工具调用。id 和名字在第一片里，参数分散在后面每一片里。 */
+    private static final class PartialCall {
+
+        private final long index;
+        private String id = "";
+        private String name = "";
+        private final StringBuilder arguments = new StringBuilder();
+
+        private PartialCall(long index) {
+            this.index = index;
         }
-        return result;
+
+        private void add(ChatCompletionChunk.Choice.Delta.ToolCall piece) {
+            piece.id().ifPresent(value -> id = value);
+            piece.function().ifPresent(function -> {
+                function.name().ifPresent(value -> name = value);
+                function.arguments().ifPresent(arguments::append);
+            });
+        }
+
+        private AssistantMessage.ToolCall handOut(StreamListener listener) {
+            AssistantMessage.ToolCall call = new AssistantMessage.ToolCall(id, name, arguments.toString());
+            listener.onToolCall(call);
+            return call;
+        }
     }
 
-    private String normalizeModelCode(String modelCode) {
-        return isBlank(modelCode) ? ModelType.DEEPSEEK_V4_PRO.getCode() : modelCode;
+    /** 没配 key 的模型没有客户端：当场报错，列出能用的模型。 */
+    private OpenAIClient client(String model) {
+        OpenAIClient client = clients.get(model);
+        if (client == null) {
+            throw new IllegalStateException("Model not available: " + model
+                    + "; available models are " + clients.keySet());
+        }
+        return client;
     }
 
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
+    private static ChatCompletionCreateParams.Builder params(String model,
+                                                             List<ChatMessage> messages,
+                                                             List<ModelToolDefinition> tools) {
+        ChatCompletionCreateParams.Builder params = ChatCompletionCreateParams.builder().model(model);
+        // 消息链转成协议里的消息
+        for (ChatMessage message : messages) {
+            if (message instanceof SystemMessage system) {
+                params.addMessage(ChatCompletionSystemMessageParam.builder()
+                        .content(system.content()).build());
+            } else if (message instanceof UserMessage user) {
+                params.addMessage(ChatCompletionUserMessageParam.builder()
+                        .content(user.content()).build());
+            } else if (message instanceof AssistantMessage assistant) {
+                ChatCompletionAssistantMessageParam.Builder param =
+                        ChatCompletionAssistantMessageParam.builder().content(assistant.content());
+                for (AssistantMessage.ToolCall call : assistant.toolCalls()) {
+                    param.addToolCall(ChatCompletionMessageFunctionToolCall.builder()
+                            .id(call.id())
+                            .function(ChatCompletionMessageFunctionToolCall.Function.builder()
+                                    .name(call.name())
+                                    .arguments(call.arguments())
+                                    .build())
+                            .build());
+                }
+                // 推理内容原样传回：DeepSeek 要求带工具的请求带上之前每一轮的推理，
+                // 模型靠它接着上一步的思路往下想；不带工具时它会忽略
+                if (!assistant.reasoning().isEmpty()) {
+                    param.putAdditionalProperty(REASONING_CONTENT, JsonValue.from(assistant.reasoning()));
+                }
+                params.addMessage(param.build());
+            } else if (message instanceof ToolMessage tool) {
+                params.addMessage(ChatCompletionToolMessageParam.builder()
+                        .toolCallId(tool.toolCallId())
+                        .content(tool.content())
+                        .build());
+            }
+        }
+        // 工具定义转成 function 工具；参数的 JSON Schema 原样放进 parameters
+        if (!tools.isEmpty()) {
+            List<ChatCompletionTool> functions = new ArrayList<>();
+            for (ModelToolDefinition tool : tools) {
+                FunctionParameters.Builder parameters = FunctionParameters.builder();
+                tool.parameters().forEach((key, value) ->
+                        parameters.putAdditionalProperty(key, JsonValue.from(value)));
+                functions.add(ChatCompletionTool.ofFunction(ChatCompletionFunctionTool.builder()
+                        .function(FunctionDefinition.builder()
+                                .name(tool.name())
+                                .description(tool.description())
+                                .parameters(parameters.build())
+                                .build())
+                        .build()));
+            }
+            params.tools(functions);
+        }
+        return params;
     }
 
-    private record ConfiguredModel(OpenAiChatModel chatModel, String apiModel) {
+    /** 推理内容不在协议里，DeepSeek 和 Qwen 放在 reasoning_content；没有或为 null 时是空串。 */
+    private static String reasoningOf(Map<String, JsonValue> additionalProperties) {
+        JsonValue value = additionalProperties.get(REASONING_CONTENT);
+        Optional<String> text = value == null ? Optional.empty() : value.asString();
+        return text.orElse("");
+    }
+
+    /** 缓存命中读标准的 prompt_tokens_details.cached_tokens，DeepSeek 和 Qwen 都返回它。 */
+    private static TokenUsage usageOf(CompletionUsage usage) {
+        return new TokenUsage(
+                usage.promptTokens(),
+                usage.promptTokensDetails()
+                        .flatMap(CompletionUsage.PromptTokensDetails::cachedTokens)
+                        .orElse(0L),
+                usage.completionTokens());
     }
 }

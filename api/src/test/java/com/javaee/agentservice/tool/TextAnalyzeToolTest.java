@@ -43,8 +43,7 @@ class TextAnalyzeToolTest {
         counts.setLines(1);
         when(documentService.getStats(eq("doc-1"), eq(7L))).thenReturn(counts);
 
-        AgentToolResult result = tool.execute(
-                "task-1:call-1", Map.of("documentId", "doc-1"), state());
+        AgentToolResult result = tool.execute(Map.of("documentId", "doc-1"), state());
 
         assertThat(result.getStatus()).isEqualTo("success");
         assertThat(result.getToolName()).isEqualTo("text_analyze");
@@ -55,7 +54,7 @@ class TextAnalyzeToolTest {
 
     @Test
     void refusesACallWithoutDocumentId() {
-        assertThatThrownBy(() -> tool.execute("task-1:call-1", new HashMap<>(), state()))
+        assertThatThrownBy(() -> tool.execute(new HashMap<>(), state()))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(documentService, never()).getStats(anyString(), anyLong());
     }

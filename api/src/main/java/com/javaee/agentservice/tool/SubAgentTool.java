@@ -2,7 +2,7 @@ package com.javaee.agentservice.tool;
 
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
-import com.javaee.agentservice.orchestration.SubAgentLoop;
+import com.javaee.agentservice.agentloop.SubAgentLoop;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,9 +57,7 @@ public class SubAgentTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String task = ToolArgs.require(params, "task");
         List<String> documentIds = documentIds(params, state);
         if (!slots.tryAcquire()) {

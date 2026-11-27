@@ -25,6 +25,9 @@ public class SessionMessage {
 
     private String content;
 
+    /** 助手消息的推理过程，之后的请求要原样传回模型 */
+    private String reasoning;
+
     private String toolCallId;
 
     private String toolName;

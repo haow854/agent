@@ -37,13 +37,8 @@ public class DeleteTextTool implements AgentTool {
                 .build();
     }
 
-    /**
-     * 重放是安全的：已删掉的文本匹配不上，第二次直接被拒。
-     */
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String documentId = ToolArgs.require(params, "documentId");
         String oldText = ToolArgs.require(params, "old");
         documentService.assertCanWrite(documentId, state.getUserId());

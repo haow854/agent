@@ -37,14 +37,16 @@
 | 目录 | 内容 | 技术栈 |
 | --- | --- | --- |
 | `web/` | 前端：对话、文档管理、编辑器 | Vue 3、Vite 4、Element Plus、TipTap |
-| `api/` | 后端单体：账号、文档、文件、Agent 执行、AIOps | Java 17、Spring Boot 3.2、MyBatis-Plus、Spring AI |
+| `api/` | 后端单体：账号、文档、文件、Agent 执行、AIOps | Java 17、Spring Boot 3.2、MyBatis-Plus、openai-java |
 | `collab-server/` | 实时协同服务，Agent 通过它读写 Y.Doc | Node.js、Hocuspocus、Yjs |
 | `schemas/` | 前后端共享的 OpenAPI 定义，由后端生成 | springdoc |
 | `eval/` | 黑盒评测：文档操作、多轮对话、工具调用 | Python |
 | `deploy/` | 单机 compose、构建与部署脚本（各服务的 Dockerfile 在各自目录） | Docker Compose、nginx |
 | `docs/` | Vibe Coding 知识库 | Markdown |
 
-后端包结构（`api/src/main/java/com/javaee/`）：`agentservice`（Agent 编排、模型、工具、会话、记忆）、`documentservice`、`fileservice`、`user`、`aiops`、`common`（公共模型与工具类）、`config`（安全与消息队列）。
+后端包结构（`api/src/main/java/com/javaee/`）：`agentservice`、`documentservice`、`fileservice`、`user`、`aiops`、`common`（公共模型与工具类）、`config`（安全与消息队列）。
+
+`agentservice` 按 Agent 的组成分包：`agentloop`（主循环和五步）、`context`（上下文：消息、工具定义、提示词、组装与压缩）、`llm`（调模型）、`tool`（工具）、`memory`（长期记忆）、`session`（会话记录的存储）、`task`（任务的生命周期、checkpoint 和进度流）。
 
 ## 本地开发
 
@@ -54,7 +56,7 @@
 | 模块 | 启动 | 测试 / 检查 |
 | --- | --- | --- |
 | api | `cd api && ./mvnw spring-boot:run`（端口 8080） | `cd api && ./mvnw test` |
-| web | `cd web && npm install && npm run dev`（端口 5173，`/api` `/ws` 代理到 8080，`/collab` 代理到 1234） | `cd web && npm run build` |
+| web | `cd web && npm install && npm run dev`（端口 5173，`/api` 代理到 8080，`/collab` 代理到 1234） | `cd web && npm run build` |
 | collab-server | `cd collab-server && npm install && npm start`（端口 1234） | `cd collab-server && npm test` |
 | eval | 后端运行在 8080 时：`cd eval && python -m harness.runner` | `cd eval && python -m harness.runner --dry-run` |
 | schemas | 后端运行时导出，见 [schemas/README.md](schemas/README.md) | |
@@ -72,8 +74,9 @@
 后端：
 
 - 按业务域分包，公共代码放 `common`
-- Controller 返回值用 `common/model/Result` 包装（`FileMetadataController` 例外，返回 `ResponseEntity`）
+- Controller 返回值用 `common/model/Result` 包装。例外：`FileMetadataController` 返回 `ResponseEntity`；`TaskStreamController` 返回 SSE，开流前的错误返回真实状态码（客户端靠状态码决定是否重连）
 - 新增 Agent 工具：在 `agentservice/tool/` 新建类，实现 `AgentTool` 并加 `@Component`，`AgentToolRegistry` 会自动发现；同时补对应的 `*ToolTest`
+- Agent 主循环 `AgentLoop` 只做循环控制（调用顺序、checkpoint、结束），每一步的逻辑放在那一步的类里，不往 `AgentLoop` 里加；新的结束原因加进 `StopReason`（[ADR-0007](docs/04-adr/0007-agent-loop-five-steps.md)）
 - 会真实调用模型的测试必须加 `@EnabledIfEnvironmentVariable(named = "RUN_LIVE_MODEL_TESTS", matches = "true")`，默认不跑，因为会产生费用
 - 文件服务的存储桶和权限取自当前请求的用户（`FileStorageConfig.getBucketName()`）。Agent 在后台线程里执行时没有这个用户，替别人操作时桶也不对，这两种情况要按文件元数据定位文件（如 `FileService.deleteStored`）
 - 一次性的数据清理先试运行看清数量，执行后按存储逐类复扫，确认真的删掉了
@@ -95,6 +98,7 @@
 配置与安全：
 
 - `.env` 里暂时没有值的键要**注释掉，不要留空**：空串会覆盖 `application.yml` 里的默认值
+- 系统环境变量优先于 `.env`：本机设了同名的系统环境变量（比如旧的 `DASHSCOPE_API_KEY`），改 `.env` 不起作用。模型调用报 401 时先查这个
 - 不提交 `.env` 和任何密钥；新增配置项时同步写进 `.env.example`
 - 部署时后端容器通过 `env_file` 读取整份 `.env`，新增配置项不用改 compose；只有容器内外取值不同的项（服务地址、路径）才写进 `deploy/docker-compose.yml`
 

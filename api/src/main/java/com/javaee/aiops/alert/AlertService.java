@@ -1,10 +1,8 @@
 package com.javaee.aiops.alert;
 
 import com.javaee.aiops.model.FaultRecord;
-import com.javaee.agentservice.internal.InternalService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -16,9 +14,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AlertService {
 
     private static final Logger log = LoggerFactory.getLogger(AlertService.class);
-
-    @Autowired
-    private InternalService internalService;
 
     @Value("${ai.aiops.alert.cooldown-ms:300000}")
     private long cooldownMs;
@@ -43,7 +38,6 @@ public class AlertService {
         alertParams.put("timestamp", now);
 
         log.warn("发送 AIOps 告警: {}", alertParams);
-        internalService.sendAlert(alertParams);
         return true;
     }
 

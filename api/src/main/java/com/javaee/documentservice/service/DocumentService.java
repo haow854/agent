@@ -24,14 +24,6 @@ public interface DocumentService {
      */
     DocumentVO create(DocumentCreateDTO dto, Long userId);
 
-    /**
-     * 创建文档，文档ID由调用方指定。
-     *
-     * <p>给重放准备的：同一次调用重来一遍时带同一个ID，撞主键而不是多出一篇。
-     * 留空则照常生成。</p>
-     */
-    DocumentVO create(DocumentCreateDTO dto, Long userId, String requestedId);
-
     /** 上传文件并建成一篇可编辑文档：归档、解析、建协同状态一次做完，失败不留痕迹。 */
     DocumentVO createFromFile(MultipartFile file, String category, Long userId);
 

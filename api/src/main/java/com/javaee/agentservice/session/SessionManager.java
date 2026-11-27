@@ -88,12 +88,14 @@ public class SessionManager {
     public Long appendAssistant(String sessionId,
                                 String taskId,
                                 String content,
+                                String reasoning,
                                 List<ToolCall> toolCalls) {
         SessionMessage message = new SessionMessage();
         message.setSessionId(sessionId);
         message.setTaskId(taskId);
         message.setRole("assistant");
         message.setContent(content);
+        message.setReasoning(reasoning.isEmpty() ? null : reasoning);
         message.setToolCalls(toolCalls == null || toolCalls.isEmpty() ? null : toolCalls);
         return append(message);
     }
@@ -161,10 +163,6 @@ public class SessionManager {
     }
 
     /** Most recently used first. */
-    public List<String> getUserSessions(Long userId) {
-        return userSessions(userId).stream().map(Session::getId).toList();
-    }
-
     public List<Map<String, Object>> listUserSessions(Long userId) {
         return userSessions(userId).stream().map(this::toSessionInfo).toList();
     }
@@ -212,6 +210,8 @@ public class SessionManager {
         putIfPresent(item, "taskId", message.getTaskId());
         item.put("role", message.getRole());
         item.put("content", message.getContent());
+        // 前端刷新后按历史重建时，推理要和实时推过来的一样显示
+        putIfPresent(item, "reasoning", message.getReasoning());
         List<ToolCall> toolCalls = message.getToolCalls();
         if (toolCalls != null && !toolCalls.isEmpty()) {
             item.put("toolCalls", new ArrayList<>(toolCalls));

@@ -1,7 +1,16 @@
 <template>
-  <div v-if="steps && steps.length" class="agent-steps">
-    <template v-for="(step, i) in steps" :key="i">
+  <div v-if="visible.length" class="agent-steps">
+    <template v-for="(step, i) in visible" :key="i">
       <div v-if="step.type === 'text'" class="step-text">{{ step.text }}</div>
+
+      <!-- 收起时摘要行显示推理的最后一段，流式输出时能看到它在往下写 -->
+      <details v-else-if="step.type === 'reasoning'" class="step-reasoning">
+        <summary>
+          <span class="reasoning-label">Thinking</span>
+          <span class="reasoning-tail">{{ tail(step.text) }}</span>
+        </summary>
+        <div class="reasoning-text">{{ step.text }}</div>
+      </details>
 
       <details v-else class="step-tool" :class="step.status">
         <summary>
@@ -21,9 +30,19 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { Check, Clock, Close, Loading, Remove } from '@element-plus/icons-vue'
 
-defineProps({ steps: { type: Array, default: () => [] } })
+const props = defineProps({ steps: { type: Array, default: () => [] } })
+
+// 模型常在调用工具前只吐一个换行，这样的正文块不显示
+const visible = computed(() => (props.steps || []).filter(
+    (s) => s.type === 'tool' || (s.text && s.text.trim())))
+
+const tail = (text) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 60 ? `…${line.slice(-60)}` : line
+}
 
 const parse = (args) => {
   try {
@@ -68,6 +87,51 @@ const pretty = (args) => {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-style: normal;
+}
+
+.step-reasoning {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.step-reasoning > summary {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.step-reasoning > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reasoning-label {
+  flex: 0 0 auto;
+  font-weight: 500;
+}
+
+.reasoning-tail {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-reasoning[open] .reasoning-tail {
+  visibility: hidden;
+}
+
+.reasoning-text {
+  margin-top: 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .step-tool {

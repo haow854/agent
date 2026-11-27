@@ -18,7 +18,7 @@ import java.util.Map;
  * 提供系统监控和故障处理相关的REST API接口
  */
 @RestController
-@RequestMapping("/api/ai/aiops")
+@RequestMapping("/api/aiops")
 @Tag(name = "AIOps", description = "系统监控、故障检测、故障处理接口")
 public class AIOpsController {
 
@@ -95,30 +95,6 @@ public class AIOpsController {
         requireAdmin();
         Map<String, Object> result = faultDetector.resolveFault(faultId);
         return Result.success(result);
-    }
-
-    /**
-     * 系统监控 - 记录指标
-     */
-    @PostMapping("/metrics/counter")
-    @Operation(summary = "记录计数器", description = "记录计数器指标")
-    public Result<Void> incrementCounter(
-            @Parameter(description = "指标名称") @RequestParam String name,
-            @Parameter(description = "增量") @RequestParam(defaultValue = "1") long delta) {
-        monitoringService.incrementCounter(name, delta);
-        return Result.success();
-    }
-
-    /**
-     * 系统监控 - 记录耗时
-     */
-    @PostMapping("/metrics/timer")
-    @Operation(summary = "记录耗时", description = "记录耗时指标")
-    public Result<Void> recordTimer(
-            @Parameter(description = "指标名称") @RequestParam String name,
-            @Parameter(description = "耗时(ms)") @RequestParam long duration) {
-        monitoringService.recordTimer(name, duration);
-        return Result.success();
     }
 
     private void requireAdmin() {

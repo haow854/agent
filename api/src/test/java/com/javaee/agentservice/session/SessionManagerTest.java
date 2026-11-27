@@ -100,6 +100,26 @@ class SessionManagerTest {
                 .isInstanceOf(SecurityException.class);
     }
 
+    /** A reloaded page shows the reasoning it showed live, so the history carries it. */
+    @Test
+    void historyCarriesTheReasoningOfEachReply() {
+        when(sessionMapper.selectById("session-1")).thenReturn(session(1L));
+        SessionMessage thought = new SessionMessage();
+        thought.setRole("assistant");
+        thought.setContent("我查一下");
+        thought.setReasoning("先搜资料");
+        SessionMessage asked = new SessionMessage();
+        asked.setRole("user");
+        asked.setContent("查资料");
+        when(messageMapper.selectList(any())).thenReturn(java.util.List.of(asked, thought));
+
+        java.util.List<java.util.Map<String, Object>> history =
+                sessionManager.getHistoryForUser("session-1", 1L);
+
+        assertThat(history.get(0)).doesNotContainKey("reasoning");
+        assertThat(history.get(1)).containsEntry("reasoning", "先搜资料");
+    }
+
     @Test
     void deletingASessionTakesItsMessagesAndFoldWithIt() {
         sessionManager.deleteSession("session-1");

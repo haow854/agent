@@ -1,0 +1,37 @@
+# 2026-11-17 · 任务的生命周期归入 task 包；模型调用改用 openai-java；任务进度改为 SSE
+
+- **目标**：理清任务服务和主循环的分工（T-042）；为主循环后续几项换掉模型调用的客户端（T-043）；模型清单改成 DeepSeek、Qwen、GPT 三个（T-044）；精简 `LlmClient`（T-046）；Agent 任务不再走 RabbitMQ，进度改为 SSE 且断线能接上（T-050）
+- **结果**：
+  - `task` 包的 `AgentTaskService` 管任务的生命周期：建任务、续接、取消、查询、删除，按任务鉴权。开跑前组装 `RunConfig`、建 checkpoint 或拿租约，跑完组装响应、推送事件；执行交给 `AgentLoop`
+  - `AgentTaskResponseAssembler` 同在 `task` 包；`agentloop` 只放主循环、五步和 `SubAgentLoop`
+  - 工具列表由 `AgentController` 直接读 `AgentToolRegistry`
+  - 任务服务和主循环保持两个类：主循环要能脱离用户上下文和文档服务单独测试，T-036～T-041 也都只改循环这一侧
+  - 模型调用经 openai-java 4.98.0，Spring AI 移除。消息链用 `llm` 包的 `SystemMessage`、`UserMessage`、`AssistantMessage`（带推理内容和工具调用）、`ToolMessage`，SDK 的类型只在 `LlmClient` 里出现。推理内容随会话记录存下，之后每次请求都原样传回，也随 `step_model` 进度事件推给前端；`ModelToolDefinition` 去掉了从没赋过值的 `strict`
+  - 按五步的说法命名：第 2 步的返回是 `LlmClient.ModelResponse`（回复加用量），第 1 步的产物是 `ContextManager.Context`，记账是 `chargeModelCall`
+  - 模型清单只在 `application.yml` 的 `ai.models`：`deepseek-flash`（直连 DeepSeek）、`qwen3.8-max`（百炼）、`gpt-6-luna`（OpenAI）。键就是发给厂商的模型名，配了 key 才可用；默认模型只在 `ai.agent.default-model`；`LlmClient` 启动时为有 key 的模型建好客户端
+  - 用真实请求确认过：`deepseek-flash` 和 `qwen3.8-max` 都默认开思考，推理内容在 `message.reasoning_content`，缓存命中在标准的 `prompt_tokens_details.cached_tokens`；DeepSeek 的文档要求带工具的请求传回之前每一轮的推理内容（不带返回 400），实测目前不带也没被拒；DeepSeek 流式的最后一个分片同时带 `finish_reason` 和 `usage`
+  - 测试：`LlmClientTest` 用本地 HTTP 服务回放 DeepSeek 的真实返回，核对发出的请求、读到的推理内容和缓存命中、429 重试、401 不重试、没配 key 的模型不可用；`LlmClientLiveTest`（需 `RUN_LIVE_MODEL_TESTS`）对 DeepSeek 和 Qwen 的真实接口各跑通一次带推理内容回传的工具往返；后端全部 238 个，失败的只有已知的 7 个（T-012）
+  - 本地后端分别用 DeepSeek 和 Qwen 跑通一个调 `document_list` 的任务，第二轮缓存命中 91% 和 86%；两个任务的推理内容都存进了会话记录，第二轮的请求由它重建
+  - 上下文单独成 `context` 包（T-047）：消息类型、工具定义、提示词、上下文的组装与压缩都在这里；`session` 只管会话记录的存储，`llm` 只管调模型。包按 Agent 的组成划分，写进了 AGENTS.md
+  - 推理内容回传（T-049）：`agent_session_message` 加 `reasoning` 列，`ContextManager` 重建消息链时带上，`LlmClient` 放进助手消息的 `reasoning_content`，上下文估算也算上它
+  - 删掉 `internal` 包（T-048）：权限检查实际拦不下任何调用，审计和告警只是打日志
+  - 任务执行与进度（T-050，[spec F-08](../01-product/specs/F-08-task-execution-and-progress.md)）：发消息的 POST 直接返回 SSE，批准并入续接；运行在进程内的线程池（`ThreadPoolExecutor`，核心线程数等于最大线程数、无界队列）里，同时最多 4 个、多出来的排队；`TaskEventStream` 存这次运行的事件，同一个幂等键再 POST 或 `GET .../events` 按 `Last-Event-ID` 接上；进度事件只剩类型和数据，旧的 `event` 包和通用请求类 `AgentExecutionRequest` 删掉；启动时把还在运行的任务标为中断；暂停时交还租约。文件服务的 RabbitMQ 保留
+  - 本地实测：断线后重发同一个 POST，事件序号从游标后接着走、不重复；刷新时 GET 不带游标从 1 重放；两个任务同时跑；杀掉后端再启动，跑到一半的任务变成 `interrupted`；审批和回答的 4 个评测任务通过；后端全部 242 个，失败的只有已知的 7 个
+  - 评测 smoke + conv 全量 43 个（3 个并发）：通过率 0.93，未过的 edit-08、paper-02、conv-08 和 11-14 的基线是同样三个
+  - SSE 结束时 Spring 会把请求异步再派发一次，这次不带令牌，被安全配置拒绝，每个流结束都报一次 Access Denied：对 ASYNC 派发放行
+  - 前端（T-051）：`fetch-event-source` 读流，每次连接取当前令牌，401 先刷新再连、其余 4xx 不再连、5xx 和断网交给库重连；页面加载时会话最后一个任务还在跑就用 GET 接上；STOMP、job 轮询、`/ws` 代理删掉。浏览器实测实时步骤、跑到一半刷新后接上、批准后接着跑
+  - Docker 完整演练时后端容器起不来：openai-java-core 有 36628 个文件，Spring Boot 3.2.0 的嵌套 jar 加载器读文件数时按有符号 16 位算，超过 32767 就变成负数（NegativeArraySizeException）。升到 3.2.12 后正常，后端测试结果不变；演练环境经 nginx 断线重发接上、错误码、前端发消息都通过
+  - `LlmClient` 只剩 `complete(model, messages, tools)`（T-046）：摘要直接调它；模型列表归 `AIController`，“配了 key 才可用”只在 `ModelConfig.available()`；用量是预算的输入，缺了就报错；`TokenUsage.modelCalls` 和 `Budget.iterationsUsed` 重复，删掉。子 Agent 原来一次只接一个调用、预算用完就在批次中途停，剩下的调用没有回应；改成整批回应、下一轮开头查预算，和主循环一样最多超出一批
+- **决策**：[ADR-0008](../04-adr/0008-openai-java-deepseek.md)、[ADR-0009](../04-adr/0009-agent-tasks-sse.md)
+- **问题**：
+  - 本地 `.env` 原来的 `DEEPSEEK_API_KEY` 被拒（401），换了新 key 后正常
+  - 百炼在应用里报 401，同一个 key 用 curl 却正常：本机的系统环境变量里有一个旧的 `DASHSCOPE_API_KEY`，优先级高于 `.env`。约定已写进 AGENTS.md
+- **遗留**（已记进 backlog）：
+  - 线上部署前在服务器 `.env` 里加 `DEEPSEEK_API_KEY`，否则 DeepSeek 不可用
+  - 线上部署前在服务器数据库执行 `ALTER TABLE agent_session_message ADD COLUMN reasoning MEDIUMTEXT DEFAULT NULL AFTER content`，否则读写会话记录报错
+  - `gpt-6-luna` 的模型名没有核实（本地没有 OpenAI 的 key）
+  - T-045：用户自己设置 API key；接 Claude 要第二套协议和思考块的存储
+  - T-038 范围随 ADR-0008 调整：重试交给 SDK，只做错误分类
+  - T-051：还差部署上线，部署前先在服务器 `.env` 加 `DEEPSEEK_API_KEY`、在线上库加 `reasoning` 列
+  - T-052：拒绝审批后同一会话的下一条消息必失败。基线里 conv-08 第二步在百炼上能过，换成 DeepSeek 后返回 400：取消的任务留下了没有回应的 `tool_calls`
+  - 收件箱：状态里的重试次数和压缩记录、流式下提前执行工具

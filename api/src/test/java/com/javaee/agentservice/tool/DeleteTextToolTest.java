@@ -72,9 +72,9 @@ class DeleteTextToolTest {
         verify(collab, never()).delete(anyString(), anyLong(), anyString());
     }
 
-    /** 重放安全：已删掉的文本匹配不上，第二次直接被拒，不会连带删掉别的。 */
+    /** 文本已经不在文中（被改过或删过）：如实报错，不会连带删掉别的。 */
     @Test
-    void refusesAReplayBecauseTheTextIsAlreadyGone() {
+    void reportsTextThatIsNoLongerThere() {
         when(collab.delete(any(), any(), any()))
                 .thenReturn(Map.of("error", "找不到这段文本，文档可能已被修改，请重新读取"));
 
@@ -82,8 +82,7 @@ class DeleteTextToolTest {
     }
 
     private AgentToolResult delete(String oldText) {
-        return tool.execute("task-1:call-a",
-                Map.of("documentId", "doc-1", "old", oldText), state());
+        return tool.execute(Map.of("documentId", "doc-1", "old", oldText), state());
     }
 
     private AgentState state() {

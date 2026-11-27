@@ -42,9 +42,7 @@ public class DocumentReadTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String documentId = ToolArgs.require(params, "documentId");
         Map<String, Object> view =
                 collab.read(documentId, state.getUserId(), 1, Integer.MAX_VALUE);

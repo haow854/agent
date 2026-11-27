@@ -52,13 +52,6 @@ def task_parts(task):
     return [task] + ([task["followup"]] if task.get("followup") else [])
 
 
-def job_result(job):
-    result = job.get("result")
-    if not isinstance(result, dict):
-        raise ApiError(f"job {job.get('jobId')} 没有返回任务快照: {result!r}")
-    return result
-
-
 def run_part(client, task, part, seeds, state, model):
     goal = fill(part["goal"], seeds)
     scope = part.get("scope") or {"workspace": "all"}
@@ -67,14 +60,11 @@ def run_part(client, task, part, seeds, state, model):
         document_id = seeds[scope.get("doc", 0)]["id"]
     timeout = task.get("timeoutSeconds", 300)
     session_id = state.get("sessionId") if part.get("sameSession") else None
-    job = client.wait_for_job(
-        client.submit_task(goal, uuid.uuid4().hex,
-                           document_id=document_id,
-                           workspace=scope.get("workspace", "all"),
-                           model=model,
-                           session_id=session_id),
-        timeout)
-    snapshot = job_result(job)
+    snapshot = client.submit_task(goal, uuid.uuid4().hex, timeout,
+                                  document_id=document_id,
+                                  workspace=scope.get("workspace", "all"),
+                                  model=model,
+                                  session_id=session_id)
     task_id = snapshot.get("taskId")
     if task_id:
         state["taskIds"].append(task_id)
@@ -94,16 +84,14 @@ def run_part(client, task, part, seeds, state, model):
             snapshot = client.get_task(task_id)
             break
         if approvals and part.get("approval", task.get("approval")) == "confirm":
-            job = client.wait_for_job(
-                client.confirm_approvals(
-                    task_id, [p["toolCallId"] for p in approvals], answers),
-                timeout)
+            snapshot = client.continue_task(
+                task_id, uuid.uuid4().hex, timeout, user_inputs=answers,
+                approved_tool_call_ids=[p["toolCallId"] for p in approvals])
         elif asks:
-            job = client.wait_for_job(
-                client.continue_task(task_id, answers), timeout)
+            snapshot = client.continue_task(
+                task_id, uuid.uuid4().hex, timeout, user_inputs=answers)
         else:
             break
-        snapshot = job_result(job)
     if task_id:
         snapshot = client.get_task(task_id)
     if snapshot.get("sessionId"):

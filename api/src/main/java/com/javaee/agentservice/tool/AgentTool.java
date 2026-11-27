@@ -21,13 +21,6 @@ public interface AgentTool {
      * Runs one call. The gateway has already validated {@code params} against
      * {@link #definition()} and applied its defaults, so this sees values that
      * match the declared schema.
-     *
-     * @param idempotencyKey stable identity of this call, reused verbatim when a
-     *                       recovered run replays it. A tool with side effects
-     *                       derives its target identity from it so a replay
-     *                       overwrites instead of creating a second artifact.
      */
-    AgentToolResult execute(String idempotencyKey,
-                            Map<String, Object> params,
-                            AgentState state);
+    AgentToolResult execute(Map<String, Object> params, AgentState state);
 }

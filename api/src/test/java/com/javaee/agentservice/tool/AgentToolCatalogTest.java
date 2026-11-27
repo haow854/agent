@@ -1,6 +1,6 @@
 package com.javaee.agentservice.tool;
 
-import com.javaee.agentservice.llm.ModelToolDefinition;
+import com.javaee.agentservice.context.ModelToolDefinition;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -116,7 +116,6 @@ class AgentToolCatalogTest {
                 .filter(tool -> "replace_text".equals(tool.name()))
                 .findFirst()
                 .orElseThrow();
-        assertThat(replaceText.strict()).isNull();
         assertThat(replaceText.parameters()).containsEntry("type", "object")
                 .containsEntry("additionalProperties", false);
         assertThat((List<String>) replaceText.parameters().get("required"))

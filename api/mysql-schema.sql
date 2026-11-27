@@ -167,6 +167,7 @@ CREATE TABLE IF NOT EXISTS `agent_session_message` (
   `task_id` VARCHAR(64) DEFAULT NULL,
   `role` VARCHAR(16) NOT NULL,
   `content` MEDIUMTEXT DEFAULT NULL,
+  `reasoning` MEDIUMTEXT DEFAULT NULL,
   `tool_call_id` VARCHAR(64) DEFAULT NULL,
   `tool_name` VARCHAR(64) DEFAULT NULL,
   `tool_calls` MEDIUMTEXT DEFAULT NULL,

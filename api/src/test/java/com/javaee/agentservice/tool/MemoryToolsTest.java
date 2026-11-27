@@ -40,7 +40,7 @@ class MemoryToolsTest {
     void remembersAgainstTheUserWhoStartedTheRun() {
         when(memoryStore.remember(any())).thenAnswer(call -> call.getArgument(0));
 
-        AgentToolResult result = remember.execute("task-1:call-1", Map.of(
+        AgentToolResult result = remember.execute(Map.of(
                 "name", "summary-length",
                 "type", "preference",
                 "content", "摘要一律控制在 100 字内"), state());
@@ -55,7 +55,7 @@ class MemoryToolsTest {
 
     @Test
     void refusesAnUnknownType() {
-        assertThatThrownBy(() -> remember.execute("task-1:call-1", Map.of(
+        assertThatThrownBy(() -> remember.execute(Map.of(
                 "name", "x", "type", "whatever", "content", "y"), state()))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(memoryStore, never()).remember(any());
@@ -66,8 +66,7 @@ class MemoryToolsTest {
     void forgetReportsWhenThereWasNothingToRemove() {
         when(memoryStore.forget(anyLong(), anyString())).thenReturn(false);
 
-        AgentToolResult result = forget.execute(
-                "task-1:call-1", Map.of("name", "nope"), state());
+        AgentToolResult result = forget.execute(Map.of("name", "nope"), state());
 
         assertThat(result.getStatus()).isEqualTo("success");
         assertThat(result.getData()).containsEntry("removed", false);

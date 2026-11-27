@@ -8,7 +8,6 @@ import com.javaee.documentservice.vo.DocumentVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -17,7 +16,6 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -30,6 +28,7 @@ class DocumentCreateToolTest {
     @BeforeEach
     void inject() {
         ReflectionTestUtils.setField(tool, "documentService", documentService);
+        when(documentService.create(any(), anyLong())).thenReturn(vo("doc-1"));
     }
 
     /**
@@ -38,68 +37,29 @@ class DocumentCreateToolTest {
      */
     @Test
     void createsARealDocumentAndHandsBackItsId() {
-        when(documentService.create(any(), anyLong(), anyString()))
-                .thenAnswer(invocation -> vo(invocation.getArgument(2)));
-
-        AgentToolResult result = create(Map.of(
-                "title", "周报", "content", "# 本周\n\n做完了。"));
+        AgentToolResult result = tool.execute(Map.of(
+                "title", "周报", "content", "# 本周\n\n做完了。"), state());
 
         assertThat(result.getStatus()).isEqualTo("success");
         assertThat(result.getData())
                 .containsEntry("title", "周报")
                 .containsEntry("persisted", true)
-                .containsKey("documentId")
+                .containsEntry("documentId", "doc-1")
                 .doesNotContainKey("fileId");
 
         ArgumentCaptor<DocumentCreateDTO> dto =
                 ArgumentCaptor.forClass(DocumentCreateDTO.class);
-        verify(documentService).create(dto.capture(), anyLong(), anyString());
+        verify(documentService).create(dto.capture(), anyLong());
         assertThat(dto.getValue().getContent()).isEqualTo("# 本周\n\n做完了。");
-    }
-
-    /** 同一次调用重来一遍要落回同一个ID，否则重投递就多出一篇文档。 */
-    @Test
-    void derivesTheSameDocumentIdFromTheSameCall() {
-        when(documentService.create(any(), anyLong(), anyString()))
-                .thenAnswer(invocation -> vo(invocation.getArgument(2)));
-
-        Object first = tool.execute("task-1:call-a", params(), state()).getData().get("documentId");
-        Object again = tool.execute("task-1:call-a", params(), state()).getData().get("documentId");
-        Object other = tool.execute("task-1:call-b", params(), state()).getData().get("documentId");
-
-        assertThat(first).isEqualTo(again).isNotEqualTo(other);
-    }
-
-    /** 撞主键说明上一次已经建好了，这是重放而不是失败。 */
-    @Test
-    void treatsADuplicateIdAsTheReplayItIs() {
-        when(documentService.create(any(), anyLong(), anyString()))
-                .thenThrow(new DuplicateKeyException("PRIMARY"));
-
-        AgentToolResult result = create(params());
-
-        assertThat(result.getStatus()).isEqualTo("success");
-        assertThat(result.getData().get("documentId")).isNotNull();
     }
 
     /** 标题落在文档列表和标签页里，换行会把那一行显示撑坏。 */
     @Test
     void flattensTheTitleOntoOneLine() {
-        when(documentService.create(any(), anyLong(), anyString()))
-                .thenAnswer(invocation -> vo(invocation.getArgument(2)));
-
-        AgentToolResult result = create(Map.of(
-                "title", "第一行\n第二行", "content", "正文"));
+        AgentToolResult result = tool.execute(Map.of(
+                "title", "第一行\n第二行", "content", "正文"), state());
 
         assertThat(result.getData()).containsEntry("title", "第一行 第二行");
-    }
-
-    private Map<String, Object> params() {
-        return Map.of("title", "周报", "content", "正文");
-    }
-
-    private AgentToolResult create(Map<String, Object> params) {
-        return tool.execute("task-1:call-a", params, state());
     }
 
     private DocumentVO vo(String id) {

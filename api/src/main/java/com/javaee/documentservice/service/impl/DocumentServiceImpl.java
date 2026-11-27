@@ -80,13 +80,8 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public DocumentVO create(DocumentCreateDTO dto, Long userId) {
-        return create(dto, userId, null);
-    }
-
-    @Override
-    public DocumentVO create(DocumentCreateDTO dto, Long userId, String requestedId) {
         return materialize(
-                insertMetadata(dto.getTitle(), null, dto.getCategory(), dto.getTags(), userId, requestedId),
+                insertMetadata(dto.getTitle(), null, dto.getCategory(), dto.getTags(), userId),
                 dto.getContent() == null ? "" : dto.getContent(), null);
     }
 
@@ -105,20 +100,16 @@ public class DocumentServiceImpl implements DocumentService {
             throw new BusinessException("无法解析该文件: " + e.getMessage());
         }
         return materialize(
-                insertMetadata(stripExtension(fileName), fileId, category, null, userId, null),
+                insertMetadata(stripExtension(fileName), fileId, category, null, userId),
                 markdown, fileId);
     }
 
     // 用 TransactionTemplate 而不是 @Transactional：本类内部直接调，走不到 Spring 代理，
     // 注解会被静默忽略。后面那步换协同状态是跨服务 HTTP，必须留在事务外面。
     private Document insertMetadata(String title, String fileId, String category,
-                                    List<String> tags, Long userId, String requestedId) {
+                                    List<String> tags, Long userId) {
         return transactionTemplate.execute(status -> {
             Document document = new Document();
-            // ASSIGN_UUID 只在 id 为空时才生成，所以指定了就是指定了。
-            if (requestedId != null && !requestedId.isBlank()) {
-                document.setId(requestedId);
-            }
             document.setTitle(title);
             document.setFileId(fileId);
             document.setCategory(category == null ? "default" : category);

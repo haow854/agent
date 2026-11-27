@@ -1,8 +1,8 @@
 package com.javaee.agentservice.eval;
 
-import com.javaee.agentservice.model.AgentExecutionRequest;
+import com.javaee.agentservice.model.NewTaskRequest;
 import com.javaee.agentservice.model.AgentTaskResponse;
-import com.javaee.agentservice.orchestration.AgentExecutionService;
+import com.javaee.agentservice.task.AgentTaskService;
 import com.javaee.agentservice.session.ToolCall;
 import com.javaee.agentservice.session.SessionMessage;
 import com.javaee.agentservice.session.SessionManager;
@@ -52,7 +52,7 @@ class PaperEvalTest {
     @Autowired
     private DocumentService documentService;
     @Autowired
-    private AgentExecutionService executionService;
+    private AgentTaskService taskService;
     @Autowired
     private SessionManager sessionManager;
 
@@ -160,14 +160,9 @@ class PaperEvalTest {
     }
 
     private AgentTaskResponse execute(String documentId, String sessionId, String task) {
-        AgentExecutionRequest request = new AgentExecutionRequest();
-        request.setSessionId(sessionId);
-        request.setDocumentId(documentId);
-        request.setTask(task);
-        request.setIdempotencyKey(UUID.randomUUID().toString());
-
         long startedAt = System.currentTimeMillis();
-        AgentTaskResponse response = executionService.execute(request);
+        AgentTaskResponse response = submitAndWait(new NewTaskRequest(
+                task, sessionId, null, documentId, null, UUID.randomUUID().toString()));
         log.info("EVAL task=\"{}\" status={} reason={} iterations={} toolCalls={} "
                         + "prompt={} cached={} completion={} ms={}",
                 task.length() > 30 ? task.substring(0, 30) + "…" : task,
@@ -176,6 +171,23 @@ class PaperEvalTest {
                 response.getPromptTokens(), response.getCachedPromptTokens(),
                 response.getCompletionTokens(), System.currentTimeMillis() - startedAt);
         return response;
+    }
+
+    /** 提交后等任务停下：运行在任务线程里，提交本身立刻返回。 */
+    private AgentTaskResponse submitAndWait(NewTaskRequest request) {
+        String taskId = taskService.submit(request);
+        while (true) {
+            AgentTaskResponse response = taskService.getTask(taskId);
+            if (!"running".equals(response.getStatus())) {
+                return response;
+            }
+            try {
+                Thread.sleep(1_000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
     }
 
     private String seeded(String paper) {

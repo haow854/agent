@@ -40,9 +40,7 @@ public class DocumentListTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String keyword = ToolArgs.asString(params.get("keyword"));
         DocumentQueryDTO query = new DocumentQueryDTO();
         query.setKeyword(ToolArgs.isBlank(keyword) ? null : keyword.trim());

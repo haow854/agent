@@ -1,6 +1,6 @@
 package com.javaee.agentservice.tool;
 
-import com.javaee.agentservice.llm.ModelToolDefinition;
+import com.javaee.agentservice.context.ModelToolDefinition;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -81,8 +81,7 @@ public class AgentToolRegistry {
             modelTools.add(new ModelToolDefinition(
                     definition.getName(),
                     definition.getDescription(),
-                    parametersSchema(definition),
-                    null
+                    parametersSchema(definition)
             ));
         }
         return modelTools;

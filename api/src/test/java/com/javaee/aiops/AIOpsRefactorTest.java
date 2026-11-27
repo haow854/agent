@@ -1,7 +1,7 @@
 package com.javaee.aiops;
 
 import com.javaee.aiops.alert.AlertService;
-import com.javaee.agentservice.internal.InternalService;
+import com.javaee.aiops.model.FaultRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -11,10 +11,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 
 class AIOpsRefactorTest {
 
@@ -47,8 +43,6 @@ class AIOpsRefactorTest {
         ReflectionTestUtils.setField(monitoringService, "retentionMs", 900_000L);
 
         AlertService alertService = new AlertService();
-        InternalService internalService = mock(InternalService.class);
-        ReflectionTestUtils.setField(alertService, "internalService", internalService);
         ReflectionTestUtils.setField(alertService, "cooldownMs", 300_000L);
 
         FaultDetector detector = new FaultDetector();
@@ -69,7 +63,10 @@ class AIOpsRefactorTest {
         assertEquals(1, secondDetection.size());
         assertEquals("ERROR_RATE_HIGH", firstDetection.get(0).get("type"));
         assertFalse(detector.getAllFaults().isEmpty());
-        verify(internalService, times(1)).sendAlert(anyMap());
+        // 同一故障在冷却期内不再告警
+        String fingerprint = String.valueOf(firstDetection.get(0).get("fingerprint"));
+        assertFalse(alertService.sendIfAllowed(new FaultRecord(
+                "probe", "ERROR_RATE_HIGH", fingerprint, "again", System.currentTimeMillis())));
 
         String faultId = String.valueOf(firstDetection.get(0).get("faultId"));
         Map<String, Object> resolveResult = detector.resolveFault(faultId);

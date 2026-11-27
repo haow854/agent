@@ -39,9 +39,7 @@ public class RememberTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         AgentMemory memory = new AgentMemory();
         memory.setUserId(state.getUserId());
         memory.setName(ToolArgs.require(params, "name"));

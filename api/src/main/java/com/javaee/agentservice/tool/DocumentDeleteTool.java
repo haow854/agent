@@ -33,14 +33,8 @@ public class DocumentDeleteTool implements AgentTool {
                 .build();
     }
 
-    /**
-     * 删掉一个已经不在的东西，落点还是这次调用要的那个状态，所以重放无害
-     * ——这正是恢复出来的 run 敢再跑一次的原因。
-     */
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String documentId = ToolArgs.require(params, "documentId");
         documentService.delete(documentId, state.getUserId());
 

@@ -45,9 +45,7 @@ public class WebFetchTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String url = ToolArgs.require(params, "url");
         int maxLength = ToolArgs.intValue(params.get("max_length"), 8000);
         int startIndex = ToolArgs.intValue(params.get("start_index"), 0);

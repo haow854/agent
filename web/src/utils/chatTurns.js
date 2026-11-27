@@ -28,6 +28,8 @@ export function toChatMessages(entries) {
 
         if (e.role === 'assistant') {
             const calls = e.toolCalls || []
+            // 推理在这一轮的正文和调用之前，和实时流过来的顺序一样
+            if (e.reasoning && e.reasoning.trim()) steps.push({ type: 'reasoning', text: e.reasoning })
             // 不带工具调用的那一轮是终轮，它的文字就是答复
             if (!calls.length) {
                 if (e.content) flush(e.taskId, e.content)

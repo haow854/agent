@@ -24,7 +24,7 @@ export const STORAGE_KEYS = {
 }
 
 // 默认模型。两个对话入口各自硬编码过一份，改一处漏一处，提到这里。
-export const DEFAULT_MODEL = 'deepseek-v4-pro'
+export const DEFAULT_MODEL = 'deepseek-flash'
 
 // 后端响应状态码常量
 export const RES_CODE = {

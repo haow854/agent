@@ -35,9 +35,7 @@ public class WebSearchTool implements AgentTool {
     }
 
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String query = ToolArgs.require(params, "query");
         int topK = ToolArgs.intValue(params.get("topK"), 5);
         McpSchema.CallToolResult result;

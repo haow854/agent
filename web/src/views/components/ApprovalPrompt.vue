@@ -3,7 +3,6 @@
     <div class="prompt-head">
       <el-icon><WarnTriangleFilled /></el-icon>
       <span class="head-title">Approval needed</span>
-      <span v-if="countdown" class="head-countdown">{{ countdown }} left</span>
     </div>
 
     <div class="prompt-calls">
@@ -16,35 +15,29 @@
       </div>
     </div>
 
-    <template v-if="expired">
-      <div class="prompt-expired">This approval expired and the action did not run. Send the instruction again.</div>
-    </template>
-
-    <template v-else>
-      <div class="prompt-question">Do you want to proceed?</div>
-      <div class="prompt-options">
-        <button
-            v-for="(option, i) in OPTIONS"
-            :key="option.value"
-            class="option"
-            :class="[option.value, { selected: cursor === i }]"
-            type="button"
-            @mouseenter="cursor = i"
-            @click="emit(option.value)"
-        >
-          <span class="option-caret">{{ cursor === i ? '❯' : '' }}</span>
-          <span class="option-index">{{ i + 1 }}.</span>
-          <span class="option-label">{{ option.label }}</span>
-        </button>
-      </div>
-    </template>
+    <div class="prompt-question">Do you want to proceed?</div>
+    <div class="prompt-options">
+      <button
+          v-for="(option, i) in OPTIONS"
+          :key="option.value"
+          class="option"
+          :class="[option.value, { selected: cursor === i }]"
+          type="button"
+          @mouseenter="cursor = i"
+          @click="emit(option.value)"
+      >
+        <span class="option-caret">{{ cursor === i ? '❯' : '' }}</span>
+        <span class="option-index">{{ i + 1 }}.</span>
+        <span class="option-label">{{ option.label }}</span>
+      </button>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted } from 'vue'
 
-const props = defineProps({
+defineProps({
   approvals: { type: Array, required: true }
 })
 
@@ -57,32 +50,11 @@ const OPTIONS = [
 
 const root = ref(null)
 const cursor = ref(0)
-const now = ref(Date.now())
-let ticker = null
-
-const expiresAt = computed(() => {
-  const stamps = props.approvals
-      .map(a => a.expiresAt)
-      .filter(t => typeof t === 'number' && t > 0)
-  return stamps.length ? Math.min(...stamps) : 0
-})
-
-const remainMs = computed(() =>
-    expiresAt.value ? expiresAt.value - now.value : Number.POSITIVE_INFINITY)
-
-const expired = computed(() => remainMs.value <= 0)
-
-const countdown = computed(() => {
-  if (!expiresAt.value || expired.value) return ''
-  const total = Math.ceil(remainMs.value / 1000)
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-})
 
 const paramsOf = (call) => Object.entries(call.params || {})
     .map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)])
 
 function handleKeydown(e) {
-  if (expired.value) return
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     const step = e.key === 'ArrowDown' ? 1 : OPTIONS.length - 1
@@ -101,11 +73,6 @@ function handleKeydown(e) {
 
 onMounted(() => {
   root.value?.focus({ preventScroll: false })
-  if (expiresAt.value) ticker = setInterval(() => { now.value = Date.now() }, 1000)
-})
-
-onUnmounted(() => {
-  if (ticker) clearInterval(ticker)
 })
 </script>
 
@@ -143,13 +110,6 @@ onUnmounted(() => {
 .head-title {
   font-weight: 500;
   color: var(--text-primary);
-}
-
-.head-countdown {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .prompt-calls {
@@ -241,11 +201,5 @@ onUnmounted(() => {
   flex: 0 0 auto;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.prompt-expired {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--text-primary);
 }
 </style>

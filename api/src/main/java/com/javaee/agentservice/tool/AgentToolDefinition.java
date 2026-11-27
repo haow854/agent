@@ -17,11 +17,6 @@ import java.util.Map;
  * the user does not need a flag: it says so by returning
  * {@code actionRequired}.</p>
  *
- * <p>There is no retry-safety flag because every tool is retry-safe: one with a
- * side effect derives its outcome from the call's identity or from its
- * parameters, so a replay lands on the state the call asked for. A tool that
- * cannot make that promise needs the flag back.</p>
- *
  * <p>Built only through {@link #tool(String)}, at the tool that owns it, so that
  * a parameter's type, default and range are facts about one tool rather than
  * about every tool that happens to share the parameter's name.</p>

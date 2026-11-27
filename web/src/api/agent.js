@@ -1,49 +1,50 @@
 import request from '../utils/request'
-import { createAsyncJobRunner } from './asyncJob.js'
-
-const wrapResult = (data) => ({ code: 200, message: 'success', data })
-const getAsyncJob = (jobId) => request.get(`/ai/async/jobs/${jobId}`)
+import { streamTask } from './taskStream'
 
 /**
- * 任何一次会跑 Agent 的调用都走这条：提交进队列拿 jobId，然后轮询。
- * 同步端点会把 HTTP 连接占到整个 run 跑完，而 run 没有时长上界，网关先断。
+ * 一次用户操作一个键。服务端拿它认出同一次提交：断线后客户端重发同一个请求，
+ * 接上原来的运行，不会再跑一遍。所以重发要用同一个键，别在重连路径上重新生成。
  */
-const runAsyncAgentJob = (path, data) => createAsyncJobRunner({
-    submit: () => request.post(path, data),
-    getJob: getAsyncJob
-}).runAsyncJob().then(wrapResult)
+const submissionKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 export const agentApi = {
-    // 获取Overview（包含工具列表、任务数等）
-    getOverview: () => request.get('/ai/agent/workbench/overview'),
+    // Agent 能调用的全部工具
+    listTools: () => request.get('/agent/tools'),
 
-    // 执行 Agent tasks（核心交互）。幂等键服务端必填，重投递/重试靠它收敛成同一个任务；
-    // 调用方没带就在这里生成一个，带了以调用方的为准（重试复用同一个键才有意义）。
-    executeTask: (data) => runAsyncAgentJob('/ai/async/agent/execute', {
-        idempotencyKey: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        ...data
+    // 最近的任务快照
+    listTasks: () => request.get('/agent/tasks'),
+
+    // 开一个新任务，读它的进度流到结束，返回任务快照。onEvent 收每一步的事件
+    startTask: (data, onEvent) => streamTask('/agent/tasks', {
+        body: { ...data, idempotencyKey: submissionKey() },
+        onEvent
     }),
 
+    // 回答提问（userInputs，以被回答的那次调用的 toolCallId 为键）或批准操作
+    // （approvedToolCallIds），让停下的任务接着跑
+    continueTask: (taskId, { userInputs = {}, approvedToolCallIds = [] }, onEvent) =>
+        streamTask(`/agent/tasks/${taskId}/continue`, {
+            body: { userInputs, approvedToolCallIds, idempotencyKey: submissionKey() },
+            onEvent
+        }),
+
+    // 接上一个还在跑的任务：刷新页面、换设备时用。从这次运行的开头补发
+    followTask: (taskId, onEvent) =>
+        streamTask(`/agent/tasks/${taskId}/events`, { onEvent }),
+
     // 查询单个任务快照
-    getTaskHistory: (taskId) => request.get(`/ai/agent/tasks/${taskId}`),
-
-    // 回答 ask_user 的提问，让停下的任务接着跑。userInputs 以被回答的那次调用的 toolCallId 为键
-    answerQuestion: (taskId, userInputs) =>
-        runAsyncAgentJob(`/ai/async/agent/tasks/${taskId}/continue`, { userInputs }),
-
-    // 审批危险操作：Approve
-    confirmApproval: (data) => request.post('/ai/agent/approvals/confirm', data),
+    getTaskHistory: (taskId) => request.get(`/agent/tasks/${taskId}`),
 
     // 审批危险操作：取消
-    cancelApproval: (taskId) => request.post(`/ai/agent/tasks/${taskId}/approvals/cancel`),
+    cancelApproval: (taskId) => request.post(`/agent/tasks/${taskId}/approvals/cancel`),
 
     // 列出当前用户的会话，最近使用的在前
-    listSessions: () => request.get('/ai/agent/sessions'),
+    listSessions: () => request.get('/agent/sessions'),
 
     // 一个会话的完整消息链
     getSessionHistory: (sessionId) =>
-        request.get(`/ai/agent/session/${sessionId}/history`),
+        request.get(`/agent/sessions/${sessionId}/history`),
 
-    // 结束会话
-    endSession: (sessionId) => request.post(`/ai/agent/session/${sessionId}/end`)
+    // 删除会话，连同消息历史
+    deleteSession: (sessionId) => request.delete(`/agent/sessions/${sessionId}`)
 }

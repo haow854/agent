@@ -43,9 +43,7 @@ public class DocumentVersionListTool implements AgentTool {
      * them apart, and reading it costs no trip to the object store.</p>
      */
     @Override
-    public AgentToolResult execute(String idempotencyKey,
-                                   Map<String, Object> params,
-                                   AgentState state) {
+    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
         String documentId = ToolArgs.require(params, "documentId");
         List<DocumentVersion> versions =
                 documentService.getVersions(documentId, state.getUserId());

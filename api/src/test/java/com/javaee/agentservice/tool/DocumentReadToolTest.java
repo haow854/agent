@@ -103,7 +103,7 @@ class DocumentReadToolTest {
     }
 
     private AgentToolResult read(Map<String, Object> params) {
-        return tool.execute("task-1:call-a", params, state());
+        return tool.execute(params, state());
     }
 
     private AgentState state() {

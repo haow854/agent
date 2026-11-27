@@ -1,6 +1,5 @@
 package com.javaee.config;
 
-import com.javaee.agentservice.config.AiRabbitMQConfig;
 import com.javaee.fileservice.config.RabbitMQConfig;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
@@ -76,25 +75,6 @@ public class MonolithRabbitMQConfig {
         return BindingBuilder.bind(fileDeleteQueue)
                 .to(fileExchange)
                 .with(RabbitMQConfig.FILE_DELETE_ROUTING_KEY);
-    }
-
-    @Bean
-    public TopicExchange aiExchange() {
-        return new TopicExchange(AiRabbitMQConfig.AI_EXCHANGE, true, false);
-    }
-
-    @Bean
-    public Queue aiModelRequestQueue() {
-        return new Queue(AiRabbitMQConfig.AI_MODEL_REQUEST_QUEUE, true);
-    }
-
-    @Bean
-    public Binding aiModelRequestBinding(
-            @Qualifier("aiModelRequestQueue") Queue aiModelRequestQueue,
-            @Qualifier("aiExchange") TopicExchange aiExchange) {
-        return BindingBuilder.bind(aiModelRequestQueue)
-                .to(aiExchange)
-                .with(AiRabbitMQConfig.AI_MODEL_REQUEST_ROUTING_KEY);
     }
 
     @Bean
