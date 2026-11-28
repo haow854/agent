@@ -3,8 +3,7 @@ package com.javaee.user.vo;
 import lombok.Data;
 
 /**
- * @author qxk
- * @description: 登录响应VO
+ *登录响应VO
  */
 @Data
 public class LoginVO {

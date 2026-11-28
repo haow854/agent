@@ -7,8 +7,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * @author qxk
- * @description: 用户模块异常处理器
+ *用户模块异常处理器
  */
 @Slf4j
 @RestControllerAdvice

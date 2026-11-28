@@ -18,9 +18,10 @@ import java.util.UUID;
 /**
  * Owns the session and the messages under it.
  *
- * <p>A message is durable the moment it is appended: each append is its own
- * transaction, never one spanning a run. A run holds no connection while it
- * waits on the model, and a crash keeps every message written before it.</p>
+ * <p>An append writes the message and moves the session's last-message pointer
+ * in one transaction. A caller that already holds one joins it: StateUpdater
+ * writes a whole round that way, so a round is in the history entirely or not
+ * at all.</p>
  */
 @Component
 public class SessionManager {
@@ -76,6 +77,7 @@ public class SessionManager {
         return sessionId;
     }
 
+    @Transactional
     public Long appendUser(String sessionId, String taskId, String content) {
         SessionMessage message = new SessionMessage();
         message.setSessionId(sessionId);
@@ -85,6 +87,7 @@ public class SessionManager {
         return append(message);
     }
 
+    @Transactional
     public Long appendAssistant(String sessionId,
                                 String taskId,
                                 String content,
@@ -100,6 +103,7 @@ public class SessionManager {
         return append(message);
     }
 
+    @Transactional
     public Long appendTool(String sessionId,
                            String taskId,
                            String toolCallId,
@@ -119,8 +123,7 @@ public class SessionManager {
      * @return the id of the appended message, which is also the cursor a later
      *         read starts from
      */
-    @Transactional
-    public Long append(SessionMessage message) {
+    private Long append(SessionMessage message) {
         messageMapper.insert(message);
         int updated = sessionMapper.updateLastMessage(
                 message.getSessionId(), message.getId(), message.getTaskId());
@@ -149,17 +152,13 @@ public class SessionManager {
     }
 
     @Transactional
-    public void deleteSession(String sessionId) {
+    public void deleteSession(String sessionId, Long userId) {
+        assertOwner(sessionId, userId);
         messageMapper.delete(new LambdaQueryWrapper<SessionMessage>()
                 .eq(SessionMessage::getSessionId, sessionId));
         summaryMapper.deleteById(sessionId);
         sessionMapper.deleteById(sessionId);
         log.info("Deleted session: sessionId={}", sessionId);
-    }
-
-    public void deleteSessionForUser(String sessionId, Long userId) {
-        assertOwner(sessionId, userId);
-        deleteSession(sessionId);
     }
 
     /** Most recently used first. */

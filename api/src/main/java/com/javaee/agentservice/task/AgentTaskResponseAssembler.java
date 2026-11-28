@@ -208,10 +208,7 @@ public class AgentTaskResponseAssembler {
      * costs detail, not the response. */
     private List<SessionMessage> readHistory(AgentState state) {
         try {
-            // Whole session, because the steps are picked out by task id anyway
-            // — see readSteps. The context window's start is not this task's,
-            // and using it as one made the projection depend on where the
-            // window happened to begin.
+            // Whole session: the steps are picked out by task id anyway (see readSteps)
             return sessionManager.getHistoryFrom(state.getSessionId(), null);
         } catch (Exception e) {
             log.warn("Cannot read history for task {}", state.getTaskId(), e);

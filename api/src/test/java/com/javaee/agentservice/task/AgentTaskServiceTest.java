@@ -1,7 +1,7 @@
 package com.javaee.agentservice.task;
 
 import com.javaee.agentservice.agentloop.AgentLoop;
-import com.javaee.agentservice.context.PromptEngineeringService;
+import com.javaee.agentservice.prompt.PromptEngineeringService;
 import com.javaee.agentservice.memory.AgentMemoryStore;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentTaskResponse;
@@ -84,8 +84,7 @@ class AgentTaskServiceTest {
         ReflectionTestUtils.setField(service, "requestUserContext", requestUserContext);
         ReflectionTestUtils.setField(service, "responseAssembler", responseAssembler);
         ReflectionTestUtils.setField(service, "defaultModel", "test-model");
-        ReflectionTestUtils.setField(service, "maxIterations", 30);
-        ReflectionTestUtils.setField(service, "maxToolCalls", 100);
+        ReflectionTestUtils.setField(service, "maxIterations", 50);
     }
 
     @Test
@@ -267,7 +266,7 @@ class AgentTaskServiceTest {
     private AgentState running(String taskId, String runKey) {
         AgentState state = AgentState.create(taskId, "session-1", 1L, new AgentState.RunConfig(
                 "总结这个文档", "test-model", "system", List.of("ask_user"),
-                null, "all", "", "", 30, 100), 0L);
+                null, "all", 50), 0L);
         state.claimRun(runKey);
         return state;
     }

@@ -19,7 +19,7 @@
     </div>
 
     <div class="prompt-hint">
-      {{ question.options.length ? 'Pick one, or type your own answer below.' : 'Type your answer below.' }}
+      {{ question.options.length ? '选一项，或在下方输入你自己的回答。' : '请在下方输入你的回答。' }}
     </div>
   </div>
 </template>

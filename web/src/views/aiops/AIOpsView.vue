@@ -3,17 +3,17 @@
     <div class="aiops-header">
       <h1>
         <el-icon :size="28"><Monitor /></el-icon>
-        AI Ops
+        智能运维
       </h1>
       <div class="header-actions">
         <el-radio-group v-model="windowKey" size="small">
-          <el-radio-button v-for="w in WINDOWS" :key="w" :value="w">Last {{ w }}</el-radio-button>
+          <el-radio-button v-for="w in WINDOWS" :key="w" :value="w">近 {{ w.replace('m', ' 分钟') }}</el-radio-button>
         </el-radio-group>
         <el-button type="primary" @click="refreshAll" :loading="loading">
-          <el-icon><Refresh /></el-icon> Refresh
+          <el-icon><Refresh /></el-icon> 刷新
         </el-button>
         <el-button type="warning" @click="handleResetMetrics">
-          <el-icon><Delete /></el-icon> Reset metrics
+          <el-icon><Delete /></el-icon> 重置指标
         </el-button>
       </div>
     </div>
@@ -21,27 +21,27 @@
     <el-row :gutter="20" class="metrics-row">
       <el-col :span="6">
         <el-card shadow="hover" class="metric-card">
-          <div class="metric-label">AI requests</div>
+          <div class="metric-label">AI 请求数</div>
           <div class="metric-value">{{ getMetricValue('ai.requests.count') }}</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="hover" class="metric-card">
-          <div class="metric-label">AI errors</div>
+          <div class="metric-label">AI 错误数</div>
           <div class="metric-value error">{{ getMetricValue('ai.errors.count') }}</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="hover" class="metric-card">
-          <div class="metric-label">Average latency</div>
+          <div class="metric-label">平均延迟</div>
           <div class="metric-value">{{ getAvgResponseTime() }} ms</div>
         </el-card>
       </el-col>
       <el-col :span="6">
         <el-card shadow="hover" class="metric-card">
-          <div class="metric-label">System health</div>
+          <div class="metric-label">系统健康</div>
           <div class="metric-value" :class="healthStatus === 'UP' ? 'success' : 'error'">
-            {{ healthStatus }}
+            {{ { UP: '正常', DOWN: '异常', UNKNOWN: '未知' }[healthStatus] || healthStatus }}
           </div>
         </el-card>
       </el-col>
@@ -52,12 +52,12 @@
         <el-card shadow="hover" class="section-card">
           <template #header>
             <div class="card-header">
-              <span><el-icon><DataLine /></el-icon> Metrics</span>
+              <span><el-icon><DataLine /></el-icon> 指标</span>
             </div>
           </template>
-          <el-table :data="metricsTableData" stripe size="small" empty-text="No metrics yet">
-            <el-table-column prop="name" label="Metric" />
-            <el-table-column prop="value" label="Value" width="120" />
+          <el-table :data="metricsTableData" stripe size="small" empty-text="暂无指标">
+            <el-table-column prop="name" label="指标" />
+            <el-table-column prop="value" label="数值" width="120" />
           </el-table>
         </el-card>
       </el-col>
@@ -66,23 +66,23 @@
         <el-card shadow="hover" class="section-card">
           <template #header>
             <div class="card-header">
-              <span><el-icon><WarningFilled /></el-icon> Incidents</span>
+              <span><el-icon><WarningFilled /></el-icon> 故障</span>
               <el-button type="primary" size="small" text @click="detectFaults">
-                <el-icon><Search /></el-icon> Run detection
+                <el-icon><Search /></el-icon> 运行检测
               </el-button>
             </div>
           </template>
-          <el-table :data="faults" stripe size="small" empty-text="No incidents">
-            <el-table-column prop="type" label="Type" width="160" />
-            <el-table-column prop="message" label="Description" show-overflow-tooltip />
-            <el-table-column prop="status" label="Status" width="100">
+          <el-table :data="faults" stripe size="small" empty-text="暂无故障">
+            <el-table-column prop="type" label="类型" width="160" />
+            <el-table-column prop="message" label="描述" show-overflow-tooltip />
+            <el-table-column prop="status" label="状态" width="100">
               <template #default="{ row }">
                 <el-tag :type="row.status === 'resolved' ? 'success' : 'danger'" size="small">
-                  {{ row.status === 'resolved' ? 'Resolved' : 'Pending' }}
+                  {{ row.status === 'resolved' ? '已解决' : '待处理' }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="Actions" width="100">
+            <el-table-column label="操作" width="100">
               <template #default="{ row }">
                 <el-button
                   v-if="row.status !== 'resolved'"
@@ -91,7 +91,7 @@
                   text
                   @click="resolveFault(row.faultId)"
                 >
-                  Resolve
+                  解决
                 </el-button>
               </template>
             </el-table-column>
@@ -146,7 +146,7 @@ const fetchMetrics = async () => {
     const res = await aiopsApi.getMetrics()
     metrics.value = res.data || {}
   } catch {
-    ElMessage.error('Could not load metrics')
+    ElMessage.error('加载指标失败')
   }
 }
 
@@ -164,7 +164,7 @@ const fetchFaults = async () => {
     const res = await aiopsApi.getAllFaults()
     faults.value = res.data || []
   } catch {
-    ElMessage.error('Could not load incidents')
+    ElMessage.error('加载故障失败')
   }
 }
 
@@ -172,10 +172,10 @@ const detectFaults = async () => {
   loading.value = true
   try {
     const res = await aiopsApi.detectFaults()
-    ElMessage.success(`Detection finished — ${res.data?.length || 0} incident(s)`)
+    ElMessage.success(`检测完成，发现 ${res.data?.length || 0} 个故障`)
     await fetchFaults()
   } catch {
-    ElMessage.error('Detection failed')
+    ElMessage.error('检测失败')
   } finally {
     loading.value = false
   }
@@ -185,24 +185,24 @@ const resolveFault = async (faultId) => {
   loading.value = true
   try {
     await aiopsApi.resolveFault(faultId)
-    ElMessage.success('Incident resolved')
+    ElMessage.success('故障已解决')
     await fetchFaults()
   } catch {
-    ElMessage.error('Could not resolve the incident')
+    ElMessage.error('解决故障失败')
   } finally {
     loading.value = false
   }
 }
 
 const handleResetMetrics = () => {
-  ElMessageBox.confirm('Reset all metrics?').then(async () => {
+  ElMessageBox.confirm('确定重置全部指标？').then(async () => {
     loading.value = true
     try {
       await aiopsApi.resetMetrics()
-      ElMessage.success('Metrics reset')
+      ElMessage.success('指标已重置')
       await fetchMetrics()
     } catch {
-      ElMessage.error('Reset failed')
+      ElMessage.error('重置失败')
     } finally {
       loading.value = false
     }
@@ -213,7 +213,7 @@ const refreshAll = async () => {
   loading.value = true
   await Promise.all([fetchMetrics(), fetchHealth(), fetchFaults()])
   loading.value = false
-  ElMessage.success('Refreshed')
+  ElMessage.success('已刷新')
 }
 
 onMounted(() => {

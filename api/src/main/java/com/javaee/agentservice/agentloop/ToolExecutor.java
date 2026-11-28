@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -68,14 +69,19 @@ public class ToolExecutor {
                     () -> toolGateway.execute(call, state, approved));
             // 需要用户处理的不算跑完，结束事件里会带上它们
             if (!result.needsUser()) {
-                events.publish(state.getTaskId(), "step_tool", Map.of(
-                        "toolCallId", call.id(),
-                        "toolName", call.name(),
-                        "status", result.getStatus(),
-                        "message", result.getMessage() == null ? "" : result.getMessage()));
+                publishStep(state, call, result);
             }
             return result;
         });
+    }
+
+    /** 反复失败的调用不执行，直接给它一个报错的结果：消息链要求每个调用都有回应。 */
+    public Future<AgentToolResult> skip(AgentState state, AssistantMessage.ToolCall call) {
+        AgentState.ToolFailure failure = state.failureOf(call);
+        AgentToolResult result = AgentToolResult.error(call.name(), "未执行：同样的工具和参数已经连续失败 "
+                + failure.failures() + " 次，最近一次的错误：" + failure.error());
+        publishStep(state, call, result);
+        return CompletableFuture.completedFuture(result);
     }
 
     /**
@@ -125,6 +131,14 @@ public class ToolExecutor {
             }
         }
         return approved;
+    }
+
+    private void publishStep(AgentState state, AssistantMessage.ToolCall call, AgentToolResult result) {
+        events.publish(state.getTaskId(), "step_tool", Map.of(
+                "toolCallId", call.id(),
+                "toolName", call.name(),
+                "status", result.getStatus(),
+                "message", result.getMessage() == null ? "" : result.getMessage()));
     }
 
     /**

@@ -14,7 +14,7 @@ import java.util.Map;
  */
 public interface AgentTool {
 
-    /** Schema and policy for this tool. Called per tool call, so keep it cheap. */
+    /** Schema and policy for this tool, read once when the registry is built. */
     AgentToolDefinition definition();
 
     /**

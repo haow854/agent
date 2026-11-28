@@ -9,8 +9,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * @author qxk
- * @description: 参数校验工具（非空/格式）
+ *参数校验工具（非空/格式）
  */
 public class ValidateUtils {
 

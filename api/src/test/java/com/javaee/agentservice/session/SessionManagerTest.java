@@ -122,7 +122,9 @@ class SessionManagerTest {
 
     @Test
     void deletingASessionTakesItsMessagesAndFoldWithIt() {
-        sessionManager.deleteSession("session-1");
+        when(sessionMapper.selectById("session-1")).thenReturn(session(1L));
+
+        sessionManager.deleteSession("session-1", 1L);
 
         verify(messageMapper).delete(any());
         verify(summaryMapper).deleteById("session-1");

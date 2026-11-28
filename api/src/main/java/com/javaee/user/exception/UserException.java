@@ -3,8 +3,7 @@ package com.javaee.user.exception;
 import lombok.Getter;
 
 /**
- * @author qxk
- * @description: 用户模块异常
+ *用户模块异常
  */
 @Getter
 public class UserException extends RuntimeException {

@@ -7,8 +7,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * @author qxk
- * @description: 用户DTO（数据传输对象）
+ *用户DTO（数据传输对象）
  */
 @Data
 public class UserDTO implements Serializable {

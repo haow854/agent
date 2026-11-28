@@ -5,8 +5,7 @@ import com.javaee.user.entity.User;
 import org.apache.ibatis.annotations.Select;
 
 /**
- * @author qxk
- * @description: 用户Mapper
+ *用户Mapper
  */
 public interface UserMapper extends BaseMapper<User> {
     /**

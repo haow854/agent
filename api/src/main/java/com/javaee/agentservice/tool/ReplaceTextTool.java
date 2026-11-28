@@ -32,7 +32,7 @@ public class ReplaceTextTool implements AgentTool {
     public AgentToolDefinition definition() {
         return AgentToolDefinition.tool("replace_text")
                 .desc("把文档里的一段文本替换成新文本。old 必须逐字取自 document_read 的输出"
-                        + "且在全文中唯一，否则会被拒绝。"
+                        + "且在全文中唯一，否则会被拒绝；可以跨好几段，不唯一时带上前后相邻的段落。"
                         + "结构也是文本：'## 标题'→'### 标题' 改层级，'文字'→'- 文字' 变列表项，"
                         + "new 里写 '新段落\\n\\n原文' 即在原文前插入一段。删除请用 delete_text。")
                 .required("documentId", Param.string("业务文档ID，必填"))

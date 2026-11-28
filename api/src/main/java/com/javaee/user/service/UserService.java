@@ -8,8 +8,7 @@ import com.javaee.user.vo.LoginVO;
 import com.javaee.user.vo.UserVO;
 
 /**
- * @author qxk
- * @description: 用户服务
+ *用户服务
  */
 public interface UserService extends IService<User> {
     /**

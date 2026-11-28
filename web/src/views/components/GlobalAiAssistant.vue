@@ -13,15 +13,15 @@
         <div class="drawer-header">
           <div class="header-title">
             <div class="ai-icon-wrapper">◈</div>
-            <span>Docs Assistant</span>
+            <span>文档助理</span>
           </div>
 
           <div class="header-actions">
-            <el-select v-model="currentModel" size="small" placeholder="Model" style="width: 120px;">
+            <el-select v-model="currentModel" size="small" placeholder="模型" style="width: 120px;">
               <el-option v-for="m in modelOptions" :key="m.code" :label="m.name" :value="m.code" />
             </el-select>
-            <el-button link icon="Plus" title="Start a new chat" @click="handleNewSession" />
-            <el-button link icon="Close" title="Collapse" @click="toggle" />
+            <el-button link icon="Plus" title="新建对话" @click="handleNewSession" />
+            <el-button link icon="Close" title="收起" @click="toggle" />
           </div>
         </div>
 
@@ -29,7 +29,7 @@
           <div class="message-row ai" v-if="!messages.length">
             <div class="avatar-box ai-avatar">◈</div>
             <div class="bubble ai-bubble">
-              Hi, I’m the Docs assistant. Ask me to manage your documents, clean up the trash, or look things up across files.
+              你好，我是文档助理。可以让我管理文档、清理回收站，或在文件里查找内容。
             </div>
           </div>
 
@@ -42,11 +42,8 @@
 
               <div class="message-content" :class="{ 'needs-room': msg.approvals?.length || msg.question }">
                 <AgentSteps :steps="msg.steps" />
-                <div
-                    v-if="msg.text"
-                    :class="['bubble', msg.role === 'user' ? 'user-bubble' : 'ai-bubble', 'preserve-format']">
-                  {{ msg.text }}
-                </div>
+                <div v-if="msg.text && msg.role === 'user'" class="bubble user-bubble preserve-format">{{ msg.text }}</div>
+                <MarkdownText v-else-if="msg.text" class="bubble ai-bubble" :text="msg.text" />
 
                 <ApprovalPrompt
                     v-if="msg.approvals?.length"
@@ -55,7 +52,7 @@
                     @deny="deny(msg)"
                 />
                 <div v-else-if="msg.approvalOutcome" class="approval-outcome" :class="msg.approvalOutcome">
-                  {{ msg.approvalOutcome === 'approved' ? 'You approved this action' : 'You rejected this action — it did not run' }}
+                  {{ msg.approvalOutcome === 'approved' ? '你批准了这个操作' : '你拒绝了这个操作，它没有执行' }}
                 </div>
                 <QuestionPrompt
                     v-if="msg.question"
@@ -67,7 +64,7 @@
                   <el-icon size="24" color="var(--brand)"><Document /></el-icon>
                   <div class="file-info">
                     <div class="file-name">{{ msg.actionResult.title }}</div>
-                    <div class="file-desc">Open</div>
+                    <div class="file-desc">打开</div>
                   </div>
                 </div>
               </div>
@@ -79,7 +76,7 @@
             <div class="message-content">
               <AgentSteps :steps="steps" />
               <div class="bubble ai-bubble thinking">
-                <el-icon class="is-loading"><Loading /></el-icon> Working…
+                <el-icon class="is-loading"><Loading /></el-icon> 处理中…
               </div>
             </div>
           </div>
@@ -94,7 +91,7 @@
             <input
                 v-model="userInput"
                 class="custom-input"
-                placeholder="Ask me to look something up, clean up files…"
+                placeholder="让我查点东西、整理文件…"
                 @keyup.enter="handleSend"
                 @focus="isInputFocused = true"
                 @blur="isInputFocused = false"
@@ -119,6 +116,7 @@ import { useAiModels } from '../../composables/useAiModels'
 import { openDocument } from '../../utils/openDocument'
 import DocPicker from './DocPicker.vue'
 import AgentSteps from './AgentSteps.vue'
+import MarkdownText from './MarkdownText.vue'
 import ApprovalPrompt from './ApprovalPrompt.vue'
 import QuestionPrompt from './QuestionPrompt.vue'
 
@@ -132,7 +130,7 @@ const isInputFocused = ref(false)
 const attachedDoc = ref(null)
 
 /**
- * 站在编辑器页面上就默认挂This document。
+ * 站在编辑器页面上就默认挂上当前文档。
  *
  * 以前这是隐式的——documentId 直接从路由里取，用户看不见也换不掉。现在它是
  * 一个挂上的 chip：默认值不变，但摘得掉，也能换成别的文档。
@@ -140,7 +138,7 @@ const attachedDoc = ref(null)
 watch(() => route.params.id || route.query.documentId, (id) => {
   if (!id) return
   if (attachedDoc.value?.id === String(id)) return
-  attachedDoc.value = { id: String(id), title: 'This document' }
+  attachedDoc.value = { id: String(id), title: '当前文档' }
 }, { immediate: true })
 
 const scrollToBottom = () => {
@@ -168,11 +166,11 @@ const handleSend = async () => {
 }
 
 const handleNewSession = () => {
-  ElMessageBox.confirm('Start a new chat? The current one will be cleared.', 'New chat', {
-    confirmButtonText: 'OK', cancelButtonText: 'Cancel', type: 'warning'
+  ElMessageBox.confirm('开始新对话？当前对话将被清空。', '新对话', {
+    confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning'
   }).then(() => {
     startNewSession()
-    ElMessage.success('Started a new chat')
+    ElMessage.success('已开始新对话')
   }).catch(() => {})
 }
 </script>

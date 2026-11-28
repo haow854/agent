@@ -57,7 +57,7 @@ export function startCollaboration({ documentId, userId, userName }) {
   connectionError.value = ''
   activeDocumentId = id
   collabUser.value = {
-    name: userName || `User ${userId}`,
+    name: userName || `用户 ${userId}`,
     color: userColor(String(userId))
   }
 
@@ -67,7 +67,7 @@ export function startCollaboration({ documentId, userId, userName }) {
     // 每次（重新）连接时取当时的令牌，而不是启动时那一个
     token: () => getAccessToken() || 'anonymous',
     onAuthenticationFailed: ({ reason }) => {
-      connectionError.value = `Collaboration auth failed: ${reason || 'no permission'}`
+      connectionError.value = `协同认证失败：${reason || '无权限'}`
       stopCollaboration()
     }
   })

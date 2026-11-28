@@ -2,33 +2,33 @@
   <div class="collaborate-bar">
     <div class="bar-item">
       <el-icon><Connection /></el-icon>
-      <span class="bar-title">Collaboration</span>
+      <span class="bar-title">协同</span>
     </div>
 
     <div class="bar-item bar-error" v-if="connectionError">
       <el-icon><WarningFilled /></el-icon>
       <span>{{ connectionError }}</span>
-      <button class="retry-btn" type="button" @click="emit('retry')">Retry</button>
+      <button class="retry-btn" type="button" @click="emit('retry')">重试</button>
     </div>
 
     <div
       class="bar-item"
-      title="Shared documents appear in the other person’s list. The file stays in the owner’s storage."
+      title="共享的文档会出现在对方的文档列表里，文件仍保存在所有者的存储中。"
     >
       <el-input
         v-model="collaboratorQuery"
         size="small"
         clearable
-        placeholder="Share with username or ID"
+        placeholder="输入用户名或 ID 共享"
         style="width: 160px;"
         @keyup.enter="handleGrant"
       />
       <el-select v-model="collaboratorRole" size="small" style="width: 96px;">
-        <el-option label="Can edit" value="editor" />
-        <el-option label="Read only" value="viewer" />
+        <el-option label="可编辑" value="editor" />
+        <el-option label="只读" value="viewer" />
       </el-select>
       <el-button type="primary" size="small" :loading="granting" @click="handleGrant">
-        Share
+        共享
       </el-button>
     </div>
   </div>
@@ -57,7 +57,7 @@ const granting = ref(false)
 async function handleGrant() {
   const query = collaboratorQuery.value.trim()
   if (!query) {
-    ElMessage.warning('Enter a username or user ID')
+    ElMessage.warning('请输入用户名或用户 ID')
     return
   }
 
@@ -70,19 +70,19 @@ async function handleGrant() {
     }
 
     if (!collaboratorUserId) {
-      ElMessage.error('No such user')
+      ElMessage.error('用户不存在')
       return
     }
     if (String(collaboratorUserId) === String(props.userId)) {
-      ElMessage.warning('You can’t share a document with yourself')
+      ElMessage.warning('不能把文档共享给自己')
       return
     }
 
     await docApi.grantCollaborator(props.documentId, collaboratorUserId, collaboratorRole.value)
-    ElMessage.success('Shared')
+    ElMessage.success('已共享')
     collaboratorQuery.value = ''
   } catch (e) {
-    ElMessage.error(e?.message || 'Could not share')
+    ElMessage.error(e?.message || '共享失败')
   } finally {
     granting.value = false
   }

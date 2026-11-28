@@ -70,7 +70,7 @@ public class SubAgentTool implements AgentTool {
                     UUID.randomUUID().toString(),
                     instruction(task, documentIds),
                     SUB_TOOLS,
-                    budget(state));
+                    maxToolCalls);
 
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("task", task);
@@ -101,11 +101,6 @@ public class SubAgentTool implements AgentTool {
         return ToolArgs.isBlank(current) ? List.of() : List.of(current);
     }
 
-    private int budget(AgentState state) {
-        int remaining = state.getConfig().maxToolCalls()
-                - state.getBudget().toolCallsUsed();
-        return Math.max(1, Math.min(maxToolCalls, remaining / 2));
-    }
 
     private String instruction(String task, List<String> documentIds) {
         return documentIds.isEmpty()

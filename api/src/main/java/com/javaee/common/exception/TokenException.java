@@ -4,8 +4,7 @@ import com.javaee.common.constant.ErrorCodeEnum;
 import lombok.Getter;
 
 /**
- * @author qxk
- * @description: 自定义令牌异常（鉴权专用）
+ *自定义令牌异常（鉴权专用）
  * 用于处理用户认证和授权相关的异常，如令牌过期、令牌无效等
  */
 @Getter

@@ -167,30 +167,36 @@ function replaceBlocks(doc, idx, count, newNodes) {
 // 只比内容和结构（节点类型、文字、标记类型），不比对齐方式这类属性
 const contentOf = (nodes) => JSON.stringify(nodes, (key, value) => (key === 'attrs' ? undefined : value))
 
-// 只重建命中的那一个顶层块。不成对的标记按 CommonMark 规则当作普通文字保留，内容不会丢。
+// 只重建原文盖到的那几个顶层块，其余块不动。不成对的标记按 CommonMark 规则当作普通文字保留，内容不会丢。
 function applyEdit(doc, old, replacement) {
   const nodes = TiptapTransformer.fromYdoc(doc, FRAGMENT).content || []
   const mds = nodes.map(toMarkdown)
-  const hits = occurrences(mds.join('\n\n'), old)
+  const full = mds.join('\n\n')
+  const hits = occurrences(full, old)
   if (hits === 0) return { error: '找不到这段文本，文档可能已被修改，请重新读取' }
-  if (hits > 1) return { error: `这段文本出现了 ${hits} 次，请带上更多上下文使其唯一` }
+  if (hits > 1) return { error: `这段文本出现了 ${hits} 次，请带上前后相邻的文字使其唯一` }
 
-  const idx = mds.findIndex(md => md.includes(old))
-  if (idx < 0) return { error: '这段文本跨越了多个段落，请分两次调用' }
+  // 原文盖到的块：起点所在的块到终点所在的块（ends 是每块在全文里的结束位置）
+  let pos = -2
+  const ends = mds.map(md => (pos += md.length + 2))
+  const start = full.indexOf(old)
+  const end = start + old.length
+  const from = ends.findIndex(e => e > start)
+  const to = ends.findLastIndex((e, i) => e - mds[i].length < end)
+  const count = to - from + 1
 
-  // 用函数做替换值：替换文本里的 $& $1 之类不能被当成替换模式
-  const nextMd = mds[idx].replace(old, () => replacement)
+  const nextMd = full.slice(ends[from] - mds[from].length, start) + replacement + full.slice(end, ends[to])
   const newNodes = nextMd.trim() ? markdownToNodes(nextMd) : []
   if (!newNodes.length) {
-    doc.getXmlFragment(FRAGMENT).delete(idx, 1)
+    doc.getXmlFragment(FRAGMENT).delete(from, count)
     return { ok: true, removed: true }
   }
-  if (nodes[idx].type === 'image') return { error: '图片节点只支持整块删除' }
+  if (nodes.slice(from, to + 1).some(node => node.type === 'image')) return { error: '图片节点只支持整块删除' }
 
-  if (newNodes[0].type === nodes[idx].type && nodes[idx].attrs) {
-    newNodes[0].attrs = { ...nodes[idx].attrs, ...newNodes[0].attrs }
+  if (newNodes[0].type === nodes[from].type && nodes[from].attrs) {
+    newNodes[0].attrs = { ...nodes[from].attrs, ...newNodes[0].attrs }
   }
-  return { ok: true, blocks: replaceBlocks(doc, idx, 1, newNodes) }
+  return { ok: true, blocks: replaceBlocks(doc, from, count, newNodes) }
 }
 
 /**

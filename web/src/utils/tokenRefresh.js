@@ -31,7 +31,7 @@ async function requestNewToken() {
   // 令牌放在表单里而不是 URL 上，不会进访问日志。
   const res = await axios.post('/api/users/refresh', new URLSearchParams({ refreshToken }))
   if (res.data?.code !== 200 || !res.data.data) {
-    throw new Error(res.data?.message || 'Could not refresh the access token')
+    throw new Error(res.data?.message || '刷新登录状态失败')
   }
   setAccessToken(res.data.data)
   return res.data.data

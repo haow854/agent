@@ -7,8 +7,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * @author qxk
- * @description: 用户VO（展示）
+ *用户VO（展示）
  */
 @Data
 public class UserVO implements Serializable {

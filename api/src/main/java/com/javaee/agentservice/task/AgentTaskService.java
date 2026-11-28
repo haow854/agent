@@ -1,7 +1,7 @@
 package com.javaee.agentservice.task;
 
 import com.javaee.agentservice.agentloop.AgentLoop;
-import com.javaee.agentservice.context.PromptEngineeringService;
+import com.javaee.agentservice.prompt.PromptEngineeringService;
 import com.javaee.agentservice.memory.AgentMemoryStore;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentTaskResponse;
@@ -86,11 +86,8 @@ public class AgentTaskService {
     @Value("${ai.agent.default-model}")
     private String defaultModel;
 
-    @Value("${ai.agent.max-iterations:30}")
+    @Value("${ai.agent.max-iterations:50}")
     private int maxIterations;
-
-    @Value("${ai.agent.max-tool-calls:100}")
-    private int maxToolCalls;
 
     /**
      * 新任务：检查通过就开跑，返回 taskId。
@@ -127,19 +124,17 @@ public class AgentTaskService {
                 document == null ? null : document.getTitle(),
                 file == null ? null : file.getFileType());
 
+        // 工作区和记忆读一次，拼进系统提示词固定在配置里：续接时用的还是当初那份
+        String systemPrompt = promptEngineeringService.agentSystemPrompt(workspaceBrief,
+                promptEngineeringService.memoryBrief(memoryStore.forRun(userId, documentId)));
         AgentState.RunConfig config = new AgentState.RunConfig(
                 request.task(),
                 blankTo(request.model(), defaultModel),
-                promptEngineeringService.agentSystemPrompt(),
+                systemPrompt,
                 toolRegistry.selectableToolNames(),
                 documentId,
                 workspace,
-                // 工作区和记忆各读一次冻进配置：续接时用的还是当初那份，而且贴在当前问题上，
-                // 不动前面已经缓存住的前缀
-                workspaceBrief,
-                promptEngineeringService.memoryBrief(memoryStore.forRun(userId, documentId)),
-                maxIterations,
-                maxToolCalls);
+                maxIterations);
 
         // 提问先写进会话记录，再建 checkpoint：checkpoint 记的是建在已有消息上的运行
         sessionManager.appendUser(sessionId, taskId, request.task());

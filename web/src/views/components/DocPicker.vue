@@ -10,15 +10,15 @@
       <template #reference>
         <button v-if="modelValue" type="button" class="doc-chip" :class="{ readonly }">
           <el-icon><Document /></el-icon>
-          <span class="chip-title">{{ modelValue.title || 'Untitled' }}</span>
-          <el-icon v-if="!readonly" class="chip-close" title="Detach" @click.stop="clear"><Close /></el-icon>
+          <span class="chip-title">{{ modelValue.title || '未命名' }}</span>
+          <el-icon v-if="!readonly" class="chip-close" title="取消关联" @click.stop="clear"><Close /></el-icon>
         </button>
         <button v-else type="button" class="attach-btn">
-          <el-icon><Paperclip /></el-icon> Attach
+          <el-icon><Paperclip /></el-icon> 关联文档
         </button>
       </template>
 
-      <el-input v-model="keyword" size="small" placeholder="Search my documents" clearable @input="scheduleSearch">
+      <el-input v-model="keyword" size="small" placeholder="搜索我的文档" clearable @input="scheduleSearch">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
 
@@ -31,11 +31,11 @@
             @click="choose(doc)">
           <el-icon><Document /></el-icon>
           <div class="item-main">
-            <div class="item-title">{{ doc.title || 'Untitled' }}</div>
+            <div class="item-title">{{ doc.title || '未命名' }}</div>
             <div class="item-meta">{{ formatTime(doc.updateTime || doc.createTime) }}</div>
           </div>
         </div>
-        <el-empty v-if="!loading && !docs.length" :image-size="40" :description="keyword ? 'No matches' : 'No documents yet'" />
+        <el-empty v-if="!loading && !docs.length" :image-size="40" :description="keyword ? '无匹配结果' : '暂无文档'" />
       </div>
     </el-popover>
   </div>

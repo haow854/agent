@@ -6,8 +6,7 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * @author qxk
- * @description: 分页请求DTO（统一）
+ *分页请求DTO（统一）
  */
 @Data
 public class PageDTO implements Serializable {

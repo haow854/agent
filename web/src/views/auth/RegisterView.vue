@@ -2,28 +2,28 @@
   <div class="auth-bg">
     <el-card class="auth-card" shadow="hover">
       <div class="logo">◈ Docs</div>
-      <h2 class="title">Create an account</h2>
+      <h2 class="title">创建账号</h2>
 
       <el-form :model="form" :rules="rules" ref="formRef" label-position="top">
 
-        <el-form-item label="Username" prop="username">
-          <el-input v-model="form.username" placeholder="Enter a username" size="large" />
+        <el-form-item label="用户名" prop="username">
+          <el-input v-model="form.username" placeholder="请输入用户名" size="large" />
         </el-form-item>
 
-        <el-form-item label="Email" prop="email">
-          <el-input v-model="form.email" placeholder="e.g. you@example.com" size="large" />
+        <el-form-item label="邮箱" prop="email">
+          <el-input v-model="form.email" placeholder="例如 you@example.com" size="large" />
         </el-form-item>
 
-        <el-form-item label="Phone" prop="phone">
-          <el-input v-model="form.phone" placeholder="11-digit phone number" size="large" />
+        <el-form-item label="手机号" prop="phone">
+          <el-input v-model="form.phone" placeholder="11 位手机号" size="large" />
         </el-form-item>
 
-        <el-form-item label="Password" prop="password">
+        <el-form-item label="密码" prop="password">
           <el-input
               v-model="form.password"
               type="password"
               show-password
-              placeholder="Upper and lowercase, a number and a symbol"
+              placeholder="包含大小写字母、数字和符号"
               size="large"
               @input="checkPasswordStrength"
           />
@@ -32,19 +32,19 @@
           <div class="password-checklist">
             <div :class="['check-item', strength.length ? 'met' : '']">
               <el-icon><CircleCheck v-if="strength.length" /><CircleClose v-else /></el-icon>
-              At least 8 characters
+              至少 8 个字符
             </div>
             <div :class="['check-item', strength.upper ? 'met' : '']">
               <el-icon><CircleCheck v-if="strength.upper" /><CircleClose v-else /></el-icon>
-              An uppercase letter
+              包含大写字母
             </div>
             <div :class="['check-item', strength.lower ? 'met' : '']">
               <el-icon><CircleCheck v-if="strength.lower" /><CircleClose v-else /></el-icon>
-              A lowercase letter
+              包含小写字母
             </div>
             <div :class="['check-item', strength.mixed ? 'met' : '']">
               <el-icon><CircleCheck v-if="strength.mixed" /><CircleClose v-else /></el-icon>
-              A number and a symbol (@$!%*?&)
+              包含数字和符号（@$!%*?&）
             </div>
           </div>
         </el-form-item>
@@ -57,11 +57,11 @@
             :loading="loading"
             :disabled="!isPasswordValid"
         >
-          Sign up
+          注册
         </el-button>
 
         <div class="footer-text">
-          <router-link to="/login">Already have an account? Sign in</router-link>
+          <router-link to="/login">已有账号？去登录</router-link>
         </div>
       </el-form>
     </el-card>
@@ -104,8 +104,8 @@ const isPasswordValid = computed(() => {
 })
 
 const rules = {
-  username: [{ required: true, message: 'Username is required', trigger: 'blur' }],
-  email: [{ required: true, message: 'Email or phone', trigger: 'blur' }]
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  email: [{ required: true, message: '请输入邮箱', trigger: 'blur' }]
   // Password校验逻辑现在通过 strength 面板和 isPasswordValid 按钮禁用态来控制，更直观
 }
 
@@ -115,7 +115,7 @@ const handleRegister = () => {
     loading.value = true
     try {
       await userApi.register(form.value)
-      ElMessage.success('Account created — please sign in')
+      ElMessage.success('注册成功，请登录')
       router.push('/login')
     } finally {
       loading.value = false

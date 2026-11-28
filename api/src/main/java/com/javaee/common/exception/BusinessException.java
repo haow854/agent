@@ -4,8 +4,7 @@ import com.javaee.common.constant.ErrorCodeEnum;
 import lombok.Getter;
 
 /**
- * @author qxk
- * @description: 自定义业务异常（可控）
+ *自定义业务异常（可控）
  * 用于处理业务逻辑中的可控异常，如数据不存在、业务规则不满足等
  */
 @Getter

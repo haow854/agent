@@ -8,7 +8,7 @@
         <div class="chat-content-container">
           <div v-if="!messages.length" class="pane-greeting">
             <span class="greeting-mark">◈</span>
-            <h1>Welcome back，{{ userName }}</h1>
+            <h1>欢迎回来，{{ userName }}</h1>
           </div>
 
           <template v-for="(msg, i) in messages" :key="i">
@@ -23,7 +23,7 @@
 
                 <div v-else class="ai-structured-card">
                   <AgentSteps :steps="msg.steps" />
-                  <div v-if="msg.text" class="card-body preserve-format">{{ msg.text }}</div>
+                  <MarkdownText v-if="msg.text" class="card-body" :text="msg.text" />
 
                   <ApprovalPrompt
                       v-if="msg.approvals?.length"
@@ -32,7 +32,7 @@
                       @deny="deny(msg)"
                   />
                   <div v-else-if="msg.approvalOutcome" class="approval-outcome" :class="msg.approvalOutcome">
-                    {{ msg.approvalOutcome === 'approved' ? 'You approved this action' : 'You rejected this action — it did not run' }}
+                    {{ msg.approvalOutcome === 'approved' ? '你批准了这个操作' : '你拒绝了这个操作，它没有执行' }}
                   </div>
                   <QuestionPrompt
                       v-if="msg.question"
@@ -44,7 +44,7 @@
                     <el-icon size="28" color="var(--brand)"><Document /></el-icon>
                     <div>
                       <div class="file-name">{{ msg.actionResult.title }}</div>
-                      <div class="file-desc">Open</div>
+                      <div class="file-desc">打开</div>
                     </div>
                   </div>
                 </div>
@@ -58,7 +58,7 @@
               <div class="ai-structured-card thinking">
                 <AgentSteps :steps="steps" />
                 <div class="thinking-line">
-                  <el-icon class="is-loading"><Loading /></el-icon> Working…
+                  <el-icon class="is-loading"><Loading /></el-icon> 处理中…
                 </div>
               </div>
             </div>
@@ -71,7 +71,7 @@
           <input
               v-model="userMsg"
               class="chat-input"
-              placeholder="Ask anything, or give me a task…"
+              placeholder="问点什么，或者交给我一个任务…"
               @keyup.enter="handleSend"
               @focus="isInputFocused = true"
               @blur="isInputFocused = false"
@@ -84,7 +84,7 @@
         <div class="input-toolbar">
           <DocPicker v-model="attachedDoc" />
 
-          <span v-if="attachedDoc" class="attach-hint">Reads and writes stay within this document</span>
+          <span v-if="attachedDoc" class="attach-hint">只读写这篇文档</span>
 
           <span class="toolbar-spacer"></span>
 
@@ -108,7 +108,7 @@
           </el-dropdown>
         </div>
 
-        <div class="ai-hint">AI can make mistakes. Double-check important details.</div>
+        <div class="ai-hint">AI 也可能出错，重要信息请核实。</div>
       </div>
   </main>
 </template>
@@ -121,11 +121,12 @@ import { useAiModels } from '../../composables/useAiModels'
 import { openDocument } from '../../utils/openDocument'
 import DocPicker from '../components/DocPicker.vue'
 import AgentSteps from '../components/AgentSteps.vue'
+import MarkdownText from '../components/MarkdownText.vue'
 import ApprovalPrompt from '../components/ApprovalPrompt.vue'
 import QuestionPrompt from '../components/QuestionPrompt.vue'
 
 defineProps({
-  userName: { type: String, default: 'User' }
+  userName: { type: String, default: '用户' }
 })
 
 const { messages, steps, isThinking, historyLoading, loadHistory, ask, answer, approve, deny } = useAgentChat()

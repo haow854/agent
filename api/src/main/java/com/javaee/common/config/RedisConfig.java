@@ -13,8 +13,7 @@ import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 /**
- * @author qxk
- * @description: Redis序列化配置（解决乱码、解决java数据存不进redis的问题）
+ *Redis序列化配置（解决乱码、解决java数据存不进redis的问题）
  */
 @Configuration
 @EnableCaching

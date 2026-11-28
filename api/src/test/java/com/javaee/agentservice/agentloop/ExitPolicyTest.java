@@ -2,10 +2,14 @@ package com.javaee.agentservice.agentloop;
 
 import com.javaee.agentservice.llm.LlmClient;
 import com.javaee.agentservice.context.TokenUsage;
+import com.javaee.agentservice.model.AgentState;
+import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.model.StopReason;
 import com.javaee.agentservice.context.ContextManager;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import com.javaee.agentservice.context.AssistantMessage;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 
@@ -14,21 +18,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExitPolicyTest {
 
     private final ExitPolicy policy = new ExitPolicy();
+    private AgentState state;
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(policy, "maxSameCallFailures", 3);
+        state = AgentState.create("task-1", "session-1", 1L, new AgentState.RunConfig(
+                "goal", "test-model", "system prompt", List.of("web_search"),
+                null, "all", 6), 0L);
+    }
 
     @Test
     void keepsGoingWhileTheModelAsksForTools() {
-        assertThat(policy.check(context(false), response(searching(), LlmClient.End.COMPLETE))).isEmpty();
+        assertThat(policy.check(state, context(false), response(searching(), LlmClient.End.COMPLETE))).isEmpty();
     }
 
     @Test
     void endsAsCompletedWhenTheModelAnswersWithoutTools() {
-        assertThat(policy.check(context(false), response(new AssistantMessage("答案"), LlmClient.End.COMPLETE)))
+        assertThat(policy.check(state, context(false), response(new AssistantMessage("答案"), LlmClient.End.COMPLETE)))
                 .contains(StopReason.COMPLETED);
     }
 
     @Test
     void endsAsBudgetExhaustedWhenTheWrapUpCallAnswers() {
-        assertThat(policy.check(context(true),
+        assertThat(policy.check(state, context(true),
                 response(new AssistantMessage("目前只能说到这里"), LlmClient.End.COMPLETE)))
                 .contains(StopReason.BUDGET_EXHAUSTED);
     }
@@ -36,21 +49,50 @@ class ExitPolicyTest {
     /** 截断的回答不能当成正常答复交出去。 */
     @Test
     void endsAsTruncatedWhenTheAnswerHitTheOutputLimit() {
-        assertThat(policy.check(context(false), response(new AssistantMessage("写到一半"), LlmClient.End.TRUNCATED)))
+        assertThat(policy.check(state, context(false), response(new AssistantMessage("写到一半"), LlmClient.End.TRUNCATED)))
                 .contains(StopReason.OUTPUT_TRUNCATED);
     }
 
     /** 截断时正在收的调用已经丢掉了，收完整的那些照常执行，接着下一轮。 */
     @Test
     void keepsGoingWhenATruncatedReplyStillHasCompleteCalls() {
-        assertThat(policy.check(context(false), response(searching(), LlmClient.End.TRUNCATED))).isEmpty();
+        assertThat(policy.check(state, context(false), response(searching(), LlmClient.End.TRUNCATED))).isEmpty();
     }
 
     /** 流断开了：收完整的调用照常执行、记下，然后结束，哪怕回复里有调用。 */
     @Test
     void endsAsInterruptedWhenTheStreamBrokeEvenWithCalls() {
-        assertThat(policy.check(context(false), response(searching(), LlmClient.End.INTERRUPTED)))
+        assertThat(policy.check(state, context(false), response(searching(), LlmClient.End.INTERRUPTED)))
                 .contains(StopReason.MODEL_STREAM_INTERRUPTED);
+    }
+
+    /** 同样的调用失败两次还能再试；失败到第三次，模型再发它就不执行，这一轮跑完就停。 */
+    @Test
+    void refusesACallThatKeptFailingWithTheSameArguments() {
+        AssistantMessage.ToolCall call = searching().toolCalls().get(0);
+        recordFailures(call, 2);
+        assertThat(policy.refuses(state, call)).isFalse();
+        assertThat(policy.check(state, context(false), response(searching(), LlmClient.End.COMPLETE))).isEmpty();
+
+        recordFailures(call, 1);
+        assertThat(policy.refuses(state, call)).isTrue();
+        assertThat(policy.check(state, context(false), response(searching(), LlmClient.End.COMPLETE)))
+                .contains(StopReason.REPEATED_TOOL_FAILURE);
+    }
+
+    /** 换了参数就是另一个调用，之前的失败不算在它头上。 */
+    @Test
+    void runsTheSameToolWithOtherArguments() {
+        recordFailures(searching().toolCalls().get(0), 3);
+
+        AssistantMessage.ToolCall other = new AssistantMessage.ToolCall("call-2", "web_search", "{\"query\":\"b\"}");
+        assertThat(policy.refuses(state, other)).isFalse();
+    }
+
+    private void recordFailures(AssistantMessage.ToolCall call, int times) {
+        for (int i = 0; i < times; i++) {
+            state.recordToolResult(call, AgentToolResult.error("web_search", "没有结果"));
+        }
     }
 
     private AssistantMessage searching() {

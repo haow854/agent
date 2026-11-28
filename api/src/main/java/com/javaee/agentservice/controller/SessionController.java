@@ -45,7 +45,7 @@ public class SessionController {
     @DeleteMapping("/{sessionId}")
     @Operation(summary = "删除会话", description = "连同消息历史一起删除")
     public Result<Boolean> delete(@PathVariable String sessionId) {
-        sessionManager.deleteSessionForUser(sessionId, requestUserContext.getRequiredUserId());
+        sessionManager.deleteSession(sessionId, requestUserContext.getRequiredUserId());
         return Result.success(true);
     }
 }

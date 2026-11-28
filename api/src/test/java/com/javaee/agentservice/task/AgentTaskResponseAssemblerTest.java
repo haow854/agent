@@ -121,7 +121,7 @@ class AgentTaskResponseAssemblerTest {
     private AgentState running() {
         AgentState.RunConfig config = new AgentState.RunConfig(
                 "summarize", "internal-model", "system prompt",
-                List.of("document_read"), "doc-1", "all", "<workspace>", "", 6, 8);
+                List.of("document_read"), "doc-1", "all", 6);
         AgentState state = AgentState.create(
                 "task-1", "session-1", 1L, config, 0L);
         return state;

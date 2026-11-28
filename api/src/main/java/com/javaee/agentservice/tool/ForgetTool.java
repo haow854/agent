@@ -22,7 +22,7 @@ public class ForgetTool implements AgentTool {
     public AgentToolDefinition definition() {
         return AgentToolDefinition.tool("forget")
                 .desc("删掉一条不再成立的记忆。记忆过时或被用户推翻时用它，"
-                        + "name 取自系统提示里列出的记忆。")
+                        + "name 取自 <memory> 里列出的记忆。")
                 .required("name", Param.string("要删除的记忆的 name"))
                 .build();
     }

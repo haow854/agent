@@ -15,8 +15,7 @@ import java.util.Map;
  * 新建一篇业务文档。
  *
  * <p>产出的就是正式文档，不是附件：写完之后 document_read 读得回来，replace_text
- * 改得动，版本和协同编辑照常。以前这里存的是文件仓库里的一个 blob，
- * 界面上没有列它的地方，agent 自己的其他工具也一个都看不见它。</p>
+ * 改得动，版本和协同编辑照常。</p>
  */
 @Component
 public class DocumentCreateTool implements AgentTool {

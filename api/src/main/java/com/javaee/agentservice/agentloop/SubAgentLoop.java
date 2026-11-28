@@ -10,7 +10,7 @@ import com.javaee.agentservice.context.UserMessage;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.tool.AgentToolRegistry;
-import com.javaee.agentservice.context.PromptEngineeringService;
+import com.javaee.agentservice.prompt.PromptEngineeringService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,7 +49,7 @@ public class SubAgentLoop {
                       String instruction,
                       List<String> tools,
                       int toolCallBudget) {
-        AgentState state = subState(parent, subRunId, instruction, tools, toolCallBudget);
+        AgentState state = subState(parent, subRunId, instruction, tools);
         List<ChatMessage> messages = new ArrayList<>();
         messages.add(new SystemMessage(prompts.subagentSystemPrompt()));
         messages.add(new UserMessage(instruction));
@@ -96,8 +96,7 @@ public class SubAgentLoop {
     private AgentState subState(AgentState parent,
                                 String subRunId,
                                 String goal,
-                                List<String> tools,
-                                int toolCallBudget) {
+                                List<String> tools) {
         AgentState.RunConfig parentConfig = parent.getConfig();
         AgentState.RunConfig config = new AgentState.RunConfig(
                 goal,
@@ -106,10 +105,7 @@ public class SubAgentLoop {
                 tools,
                 parentConfig.documentId(),
                 parentConfig.workspace(),
-                "",
-                "",
-                maxRounds,
-                Math.max(1, toolCallBudget));
+                maxRounds);
         return AgentState.create(
                 parent.getTaskId() + "#" + subRunId,
                 parent.getSessionId(),

@@ -7,8 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * @author qxk
- * @description: 用户实体类
+ *用户实体类
  */
 @Data
 @TableName("user")

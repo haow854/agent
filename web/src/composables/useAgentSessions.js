@@ -10,7 +10,7 @@ async function fetchSessions() {
     const res = await agentApi.listSessions()
     sessionList.value = (res.data || []).map(s => ({
       sessionId: s.sessionId,
-      title: s.title || 'New chat',
+      title: s.title || '新对话',
       updatedAt: Number(s.updatedAt) || 0,
       documentId: s.activeDocumentId || ''
     }))

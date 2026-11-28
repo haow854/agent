@@ -112,13 +112,58 @@ const md = (doc) => readMarkdown(doc, 1, 100).markdown
   assert.strictEqual(heading.attrs.level, 1)
 }
 
-// 未命中 / 不唯一 / 跨段 / 图片
+// 未命中 / 不唯一 / 图片
 {
   assert.match(applyEdit(fresh(), '不存在的文本', 'x').error, /找不到/)
-  assert.match(applyEdit(fresh(), '季度', 'x').error, /请带上更多上下文/)
-  assert.match(applyEdit(fresh(), '## 区域表现\n\n华东区', 'x').error, /跨越了多个段落/)
+  assert.match(applyEdit(fresh(), '季度', 'x').error, /请带上前后相邻的文字/)
   assert.match(applyEdit(fresh(), '![季度图表.png](http://minio/docs/季度图表.png)', 'x').error,
     /图片节点/)
+}
+
+// ---- 原文跨几块 ----
+
+// 标题和下一段一起改，只重建这两块
+{
+  const doc = fresh()
+  assert.deepStrictEqual(applyEdit(doc, '## 区域表现\n\n华东区', '## 各区表现\n\n华东区'), { ok: true, blocks: 2 })
+  assert.ok(md(doc).includes('## 各区表现\n\n华东区表现最好'))
+  assert.strictEqual(readMarkdown(doc, 1, 100).total, 7)
+}
+
+// 删掉一整节
+{
+  const doc = fresh()
+  const section = '## 区域表现\n\n华东区表现最好，**增长 12%**，主要来自新签约的三家客户。\n\n- 华北区持平\n- 华南区下滑 3%'
+  assert.deepStrictEqual(applyEdit(doc, section, ''), { ok: true, removed: true })
+  assert.strictEqual(md(doc), [
+    '# 2026 年第二季度总结',
+    '本季度整体营收较上季度增长。',
+    '![季度图表.png](http://minio/docs/季度图表.png)',
+    '## 下季度计划'
+  ].join('\n\n'))
+}
+
+// 重复出现的块，带上相邻的块就能定位
+{
+  const doc = new Y.Doc()
+  Y.applyUpdate(doc, ydocFromMarkdown('## 一\n\n**做了**\n\n- 甲\n\n## 二\n\n**做了**\n\n- 乙'))
+  assert.match(applyEdit(doc, '**做了**', '').error, /出现了 2 次/)
+  assert.deepStrictEqual(applyEdit(doc, '## 二\n\n**做了**', '## 二'), { ok: true, blocks: 1 })
+  assert.strictEqual(md(doc), '## 一\n\n**做了**\n\n- 甲\n\n## 二\n\n- 乙')
+}
+
+// 别人同时改了范围外的块：两边的改动都在
+{
+  const server = fresh()
+  const client = new Y.Doc()
+  Y.applyUpdate(client, Y.encodeStateAsUpdate(server))
+  applyEdit(client, '## 下季度计划', '## 下季度安排')
+  applyEdit(server, '## 区域表现\n\n华东区', '## 各区表现\n\n华东区')
+  Y.applyUpdate(server, Y.encodeStateAsUpdate(client))
+  Y.applyUpdate(client, Y.encodeStateAsUpdate(server))
+  assert.strictEqual(md(server), md(client))
+  assert.ok(md(server).includes('## 各区表现\n\n华东区表现最好'))
+  assert.ok(md(server).endsWith('## 下季度安排'))
 }
 
 // 图片整块删除是允许的 —— 报错信息一直这么写，但守卫原来挡在删除前面

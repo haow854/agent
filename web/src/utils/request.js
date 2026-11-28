@@ -47,7 +47,7 @@ service.interceptors.response.use(
         } else if (AUTH_FAILED_CODES.includes(res.code)) {
             return retryWithNewToken(response.config, res.message)
         } else {
-            ElMessage.error(res.message || 'Action failed')
+            ElMessage.error(res.message || '操作失败')
             return Promise.reject(new Error(res.message || 'Error'))
         }
     },
@@ -55,7 +55,7 @@ service.interceptors.response.use(
         if (error.response && error.response.status === 401 && error.config) {
             return retryWithNewToken(error.config)
         }
-        ElMessage.error('Something went wrong. Please try again.')
+        ElMessage.error('出错了，请稍后重试。')
         return Promise.reject(error)
     }
 )
@@ -74,7 +74,7 @@ async function retryWithNewToken(config, message) {
             // 换不到新令牌，往下走退出登录
         }
     }
-    ElMessage.error('Your session expired. Please sign in again.')
+    ElMessage.error('登录已过期，请重新登录。')
     clearSession()
     router.push('/login')
     return Promise.reject(new Error(message || 'Unauthorized'))

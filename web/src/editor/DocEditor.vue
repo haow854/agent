@@ -1,16 +1,16 @@
 <template>
   <div class="doc-editor">
     <div class="editor-toolbar" v-if="editor">
-      <el-tooltip content="Bold" placement="bottom">
+      <el-tooltip content="加粗" placement="bottom">
         <button class="tb-btn" :class="{ active: isActive('bold') }" @click="editor.chain().focus().toggleBold().run()"><b>B</b></button>
       </el-tooltip>
-      <el-tooltip content="Italic" placement="bottom">
+      <el-tooltip content="斜体" placement="bottom">
         <button class="tb-btn" :class="{ active: isActive('italic') }" @click="editor.chain().focus().toggleItalic().run()"><i>I</i></button>
       </el-tooltip>
-      <el-tooltip content="Underline" placement="bottom">
+      <el-tooltip content="下划线" placement="bottom">
         <button class="tb-btn" :class="{ active: isActive('underline') }" @click="editor.chain().focus().toggleUnderline().run()"><u>U</u></button>
       </el-tooltip>
-      <el-tooltip content="Strikethrough" placement="bottom">
+      <el-tooltip content="删除线" placement="bottom">
         <button class="tb-btn" :class="{ active: isActive('strike') }" @click="editor.chain().focus().toggleStrike().run()"><s>S</s></button>
       </el-tooltip>
 
@@ -20,21 +20,21 @@
               :class="{ active: isActive('heading', { level }) }"
               @click="editor.chain().focus().toggleHeading({ level }).run()">H{{ level }}</button>
       <button class="tb-btn" :class="{ active: isActive('paragraph') }"
-              @click="editor.chain().focus().setParagraph().run()">Body</button>
+              @click="editor.chain().focus().setParagraph().run()">正文</button>
 
       <span class="tb-divider"></span>
 
-      <el-tooltip content="Bulleted list" placement="bottom">
+      <el-tooltip content="无序列表" placement="bottom">
         <button class="tb-btn" :class="{ active: isActive('bulletList') }" @click="editor.chain().focus().toggleBulletList().run()">
           <el-icon><List /></el-icon>
         </button>
       </el-tooltip>
-      <el-tooltip content="Numbered list" placement="bottom">
+      <el-tooltip content="有序列表" placement="bottom">
         <button class="tb-btn" :class="{ active: isActive('orderedList') }" @click="editor.chain().focus().toggleOrderedList().run()">
           <el-icon><Finished /></el-icon>
         </button>
       </el-tooltip>
-      <el-tooltip content="Quote" placement="bottom">
+      <el-tooltip content="引用" placement="bottom">
         <button class="tb-btn" :class="{ active: isActive('blockquote') }" @click="editor.chain().focus().toggleBlockquote().run()">
           <el-icon><ChatLineSquare /></el-icon>
         </button>
@@ -51,7 +51,7 @@
 
       <span class="tb-divider"></span>
 
-      <el-tooltip content="Insert image" placement="bottom">
+      <el-tooltip content="插入图片" placement="bottom">
         <button class="tb-btn" :disabled="uploadingImage" @click="triggerImagePicker">
           <el-icon v-if="!uploadingImage"><Picture /></el-icon>
           <el-icon v-else class="is-loading"><Loading /></el-icon>
@@ -60,12 +60,12 @@
 
       <span class="tb-divider"></span>
 
-      <el-tooltip content="Undo" placement="bottom">
+      <el-tooltip content="撤销" placement="bottom">
         <button class="tb-btn" :disabled="!canUndo" @click="editor.chain().focus().undo().run()">
           <el-icon><RefreshLeft /></el-icon>
         </button>
       </el-tooltip>
-      <el-tooltip content="Redo" placement="bottom">
+      <el-tooltip content="重做" placement="bottom">
         <button class="tb-btn" :disabled="!canRedo" @click="editor.chain().focus().redo().run()">
           <el-icon><RefreshRight /></el-icon>
         </button>
@@ -108,9 +108,9 @@ const imageInputRef = ref(null)
 const uploadingImage = ref(false)
 
 const alignOptions = [
-  { value: 'left', label: 'Align left', icon: 'Fold' },
-  { value: 'center', label: 'Center', icon: 'Operation' },
-  { value: 'right', label: 'Align right', icon: 'Expand' }
+  { value: 'left', label: '左对齐', icon: 'Fold' },
+  { value: 'center', label: '居中', icon: 'Operation' },
+  { value: 'right', label: '右对齐', icon: 'Expand' }
 ]
 
 // useEditor 返回的是 shallowRef，编辑器内部事务不会触发组件重渲染，
@@ -223,10 +223,10 @@ const uploadImages = async (files) => {
         alt: file.name
       }).run()
     }
-    ElMessage.success(files.length > 1 ? `${files.length} images inserted` : 'Image inserted')
+    ElMessage.success(files.length > 1 ? `已插入 ${files.length} 张图片` : '已插入图片')
   } catch (e) {
     console.error('Image upload failed', e)
-    ElMessage.error('Image upload failed')
+    ElMessage.error('图片上传失败')
   } finally {
     uploadingImage.value = false
   }

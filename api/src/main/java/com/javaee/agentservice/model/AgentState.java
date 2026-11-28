@@ -1,6 +1,7 @@
 package com.javaee.agentservice.model;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
+import com.javaee.agentservice.context.AssistantMessage;
 import com.javaee.agentservice.context.TokenUsage;
 import lombok.Getter;
 
@@ -50,6 +51,9 @@ public class AgentState {
 
     private List<Pending> pendingInteractions = new ArrayList<>();
     private String lastError;
+
+    /** 正在失败的调用，一个调用一条。同一个调用成功一次就删掉，所以不随运行变长。 */
+    private List<ToolFailure> toolFailures = new ArrayList<>();
 
     private long startedAt;
     private Long cancelledAt;
@@ -160,6 +164,21 @@ public class AgentState {
         this.lastError = lastError;
     }
 
+    /** 记下一个调用的结果：失败就给这个调用记一次，成功就删掉它的记录。 */
+    public void recordToolResult(AssistantMessage.ToolCall call, AgentToolResult result) {
+        ToolFailure previous = failureOf(call);
+        toolFailures.removeIf(failure -> failure.isFor(call));
+        if (result.failed()) {
+            int failures = previous == null ? 1 : previous.failures() + 1;
+            toolFailures.add(new ToolFailure(call.name(), call.arguments(), result.getMessage(), failures));
+        }
+    }
+
+    /** 这个调用的错误记录，没在失败就是 null。 */
+    public ToolFailure failureOf(AssistantMessage.ToolCall call) {
+        return toolFailures.stream().filter(failure -> failure.isFor(call)).findFirst().orElse(null);
+    }
+
     /** Adds a reference to something the run produced. */
     public void recordArtifact(Artifact artifact) {
         artifacts.add(artifact);
@@ -199,6 +218,7 @@ public class AgentState {
         copy.artifacts = new ArrayList<>(artifacts);
         copy.pendingInteractions = new ArrayList<>(pendingInteractions);
         copy.lastError = lastError;
+        copy.toolFailures = new ArrayList<>(toolFailures);
         copy.startedAt = startedAt;
         copy.cancelledAt = cancelledAt;
         copy.runKey = runKey;
@@ -249,10 +269,7 @@ public class AgentState {
             /** The document this run works on, fixed even if the session moves on. */
             String documentId,
             String workspace,
-            String workspaceBlock,
-            String memoryBlock,
-            int maxIterations,
-            int maxToolCalls
+            int maxIterations
     ) {
         public RunConfig {
             if (goal == null || goal.isBlank()) {
@@ -278,21 +295,14 @@ public class AgentState {
             if (maxIterations <= 0) {
                 throw new IllegalArgumentException("maxIterations must be positive");
             }
-            if (maxToolCalls <= 0) {
-                throw new IllegalArgumentException("maxToolCalls must be positive");
-            }
             availableTools = availableTools == null
                     ? List.of() : List.copyOf(availableTools);
-            workspaceBlock = workspaceBlock == null ? "" : workspaceBlock;
-            memoryBlock = memoryBlock == null ? "" : memoryBlock;
         }
     }
 
     /**
-     * What the run has consumed. Every field is a limiter input, which is why
-     * token usage sits next to the call counters rather than in a reporting
-     * field: a run that stops only on step count treats a six-turn
-     * summarisation and a six-turn pass over a large document as equal.
+     * What the run has consumed. Only the round count is limited; tool calls
+     * and token usage are counted for reporting.
      */
     public record Budget(int iterationsUsed, int toolCallsUsed, TokenUsage usage) {
         public Budget {
@@ -315,8 +325,21 @@ public class AgentState {
         }
 
         public boolean exhausted(RunConfig config) {
-            return iterationsUsed >= config.maxIterations()
-                    || toolCallsUsed >= config.maxToolCalls();
+            return iterationsUsed >= config.maxIterations();
+        }
+    }
+
+    /**
+     * 一个调用的错误记录。同一个工具、同样的参数算同一个调用，调用 id 每次都不同，不看它。
+     *
+     * @param tool      工具名
+     * @param arguments 参数原文
+     * @param error     最近一次的错误信息
+     * @param failures  连续失败了几次
+     */
+    public record ToolFailure(String tool, String arguments, String error, int failures) {
+        boolean isFor(AssistantMessage.ToolCall call) {
+            return tool.equals(call.name()) && arguments.equals(call.arguments());
         }
     }
 

@@ -110,8 +110,7 @@ class DocumentReadToolTest {
         return AgentState.create("task-1", "session-1", 7L,
                 new AgentState.RunConfig(
                         "读一下文档", "test-model", "system prompt",
-                        List.of("document_read"), "doc-1", "all",
-                        "<workspace>", "", 6, 8),
+                        List.of("document_read"), "doc-1", "all", 6),
                 0L);
     }
 }

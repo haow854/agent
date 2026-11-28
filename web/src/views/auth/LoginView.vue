@@ -2,17 +2,17 @@
   <div class="auth-bg">
     <el-card class="auth-card" shadow="hover">
       <div class="logo">◈ Docs</div>
-      <h2 class="title">Welcome back</h2>
+      <h2 class="title">欢迎回来</h2>
       <el-form :model="form" label-position="top">
-        <el-form-item label="Username">
-          <el-input v-model="form.username" placeholder="Enter a username" size="large" prefix-icon="User" />
+        <el-form-item label="用户名">
+          <el-input v-model="form.username" placeholder="请输入用户名" size="large" prefix-icon="User" />
         </el-form-item>
-        <el-form-item label="Password">
-          <el-input v-model="form.password" type="password" show-password placeholder="Enter a password" size="large" prefix-icon="Lock" @keyup.enter="handleLogin" />
+        <el-form-item label="密码">
+          <el-input v-model="form.password" type="password" show-password placeholder="请输入密码" size="large" prefix-icon="Lock" @keyup.enter="handleLogin" />
         </el-form-item>
-        <el-button type="primary" class="submit-btn" size="large" @click="handleLogin" :loading="loading">Sign in</el-button>
+        <el-button type="primary" class="submit-btn" size="large" @click="handleLogin" :loading="loading">登录</el-button>
         <div class="footer-text">
-          <router-link to="/register">No account? Sign up</router-link>
+          <router-link to="/register">没有账号？去注册</router-link>
         </div>
       </el-form>
     </el-card>
@@ -32,7 +32,7 @@ const form = ref({ username: '', password: '' })
 
 const handleLogin = async () => {
   if (!form.value.username || !form.value.password) {
-    return ElMessage.warning('Enter both username and password')
+    return ElMessage.warning('请输入用户名和密码')
   }
   loading.value = true
   try {
@@ -43,12 +43,12 @@ const handleLogin = async () => {
     const user = loginData.user || {}
 
     if (!accessToken) {
-      throw new Error('Signed in but no accessToken was returned')
+      throw new Error('登录成功但未返回 accessToken')
     }
 
     saveSession({ accessToken, refreshToken, user })
 
-    ElMessage.success('Signed in')
+    ElMessage.success('登录成功')
     router.push('/dashboard')
   } finally {
     loading.value = false

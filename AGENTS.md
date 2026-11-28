@@ -46,7 +46,7 @@
 
 后端包结构（`api/src/main/java/com/javaee/`）：`agentservice`、`documentservice`、`fileservice`、`user`、`aiops`、`common`（公共模型与工具类）、`config`（安全与消息队列）。
 
-`agentservice` 按 Agent 的组成分包：`agentloop`（主循环和五步）、`context`（上下文：消息、工具定义、提示词、组装与压缩）、`llm`（调模型）、`tool`（工具）、`memory`（长期记忆）、`session`（会话记录的存储）、`task`（任务的生命周期、checkpoint 和进度流）。
+`agentservice` 按 Agent 的组成分包：`agentloop`（主循环和五步）、`context`（上下文：消息、工具定义、组装与压缩）、`prompt`（提示词：系统提示词、任务第一条消息里的动态段、压缩和收尾指令）、`llm`（调模型）、`tool`（工具）、`memory`（长期记忆）、`session`（会话记录的存储）、`task`（任务的生命周期、checkpoint 和进度流）。
 
 ## 本地开发
 

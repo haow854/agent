@@ -1,8 +1,7 @@
 package com.javaee.common.constant;
 
 /**
- * @author qxk
- * @description: 通用常量（分页/正则）
+ *通用常量（分页/正则）
  */
 public class CommonConstant {
     // 分页常量

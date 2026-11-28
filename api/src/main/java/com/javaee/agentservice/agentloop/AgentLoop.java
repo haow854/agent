@@ -77,11 +77,13 @@ public class AgentLoop {
             }
             while (true) {
                 ContextManager.Context context = contextManager.prepare(state);
-                // 调用一收完整就开始执行，模型还在说；说完再按顺序收回结果
+                // 调用一收完整就开始执行，模型还在说；说完再按顺序收回结果。交出去之前先过第 3 步
                 List<Future<AgentToolResult>> running = new ArrayList<>();
                 LlmClient.ModelResponse response = modelCaller.call(state, context,
-                        call -> running.add(toolExecutor.submit(state, call, false)));
-                Optional<StopReason> stop = exitPolicy.check(context, response);
+                        call -> running.add(exitPolicy.refuses(state, call)
+                                ? toolExecutor.skip(state, call)
+                                : toolExecutor.submit(state, call, false)));
+                Optional<StopReason> stop = exitPolicy.check(state, context, response);
                 AssistantMessage reply = response.message();
                 List<AgentToolResult> results = toolExecutor.await(reply.toolCalls(), running);
                 List<AgentState.Pending> needsUser = stateUpdater.record(state, reply, results);

@@ -12,8 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * @author qxk
- * @description: MyBatis-Plus配置
+ *MyBatis-Plus配置
  */
 @Configuration
 public class MybatisPlusConfig {

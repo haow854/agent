@@ -7,6 +7,7 @@ import com.javaee.agentservice.session.SessionSummaryMapper;
 import com.javaee.agentservice.session.ToolCall;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.llm.LlmClient;
+import com.javaee.agentservice.prompt.PromptEngineeringService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;

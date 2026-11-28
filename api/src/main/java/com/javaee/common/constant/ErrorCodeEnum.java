@@ -1,8 +1,7 @@
 package com.javaee.common.constant;
 
 /**
- * @author qxk
- * @description: 错误码枚举（200/401/500等）
+ *错误码枚举（200/401/500等）
  */
 public enum ErrorCodeEnum {
     // 成功

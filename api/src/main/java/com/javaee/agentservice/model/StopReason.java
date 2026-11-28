@@ -22,10 +22,24 @@ public enum StopReason {
      */
     MODEL_STREAM_INTERRUPTED(AgentState.TaskStatus.FAILED, "model_stream_interrupted"),
 
+    /** 同一个工具用同样的参数连续失败到了上限，模型还在发它：那次不执行，这一轮跑完就停。 */
+    REPEATED_TOOL_FAILURE(AgentState.TaskStatus.FAILED, "repeated_tool_failure"),
+
     /** 把更早的轮次折成摘要之后，消息链还是放不进窗口。 */
     CONTEXT_EXHAUSTED(AgentState.TaskStatus.FAILED, "context_exhausted"),
 
-    /** 运行中抛出的任何异常：模型调用失败、存储出错、代码缺陷。 */
+    /** 模型服务不认这个 key：无效、过期，或者没有这个模型的权限（401、403）。 */
+    MODEL_AUTH_FAILED(AgentState.TaskStatus.FAILED, "model_auth_failed"),
+
+    /** 模型服务的账户余额不足（402）。 */
+    MODEL_BALANCE_INSUFFICIENT(AgentState.TaskStatus.FAILED, "model_balance_insufficient"),
+
+    /** 模型服务拒绝了请求本身：格式、参数、模型名不对，或者输入超出了模型的窗口（400、404、422）。 */
+    MODEL_REQUEST_REJECTED(AgentState.TaskStatus.FAILED, "model_request_rejected"),
+
+    /**
+     * 运行中抛出的其他异常：模型服务限流、出错或连不上，SDK 重试完仍然失败；存储出错；代码缺陷。
+     */
     RUN_FAILED(AgentState.TaskStatus.FAILED, "run_failed"),
 
     /** 后端重启时运行还没结束。运行在进程里，进程没了它也就没了。 */

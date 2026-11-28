@@ -16,8 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * @author qxk
- * @description: JWT工具（生成/解析/验证）
+ *JWT工具（生成/解析/验证）
  */
 @Component
 public class JwtUtils {

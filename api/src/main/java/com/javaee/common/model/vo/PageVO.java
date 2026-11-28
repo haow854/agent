@@ -7,8 +7,7 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * @author qxk
- * @description: 分页响应VO（统一）
+ *分页响应VO（统一）
  */
 @Data
 @NoArgsConstructor

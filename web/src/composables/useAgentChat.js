@@ -75,17 +75,24 @@ function beginRun() {
 /** 步骤跟着那条答复走，下一轮开始时 steps 会清空，留在这儿才回得去看。 */
 const takeSteps = () => steps.value.slice()
 
+/** 原因明确、重发也没用的失败，直接说原因，不显示答复里写到一半的内容。 */
+const FAILURES = {
+  interrupted: '服务重启，任务被中断了，请重新发送指令。',
+  model_auth_failed: '模型服务拒绝了 API Key：Key 无效、已过期，或没有这个模型的权限。',
+  model_balance_insufficient: '模型服务账户余额不足。',
+  model_request_rejected: '模型服务拒绝了这次请求。',
+  repeated_tool_failure: '已停止：同一个工具调用用相同参数反复失败。'
+}
+
 function failureOf(result) {
   const status = result?.status
   if (!status || status === 'success' || status === 'action_required') return ''
-  if (status === 'cancelled') return 'This task was cancelled.'
-  if (result.stoppedReason === 'interrupted') {
-    return 'This task was interrupted by a server restart. Send the instruction again.'
-  }
+  if (status === 'cancelled') return '任务已取消。'
+  if (FAILURES[result.stoppedReason]) return FAILURES[result.stoppedReason]
   if (status === 'error') {
-    return result.answer || `Failed: ${result.stoppedReason || 'unknown reason'}`
+    return result.answer || `失败：${result.stoppedReason || '未知原因'}`
   }
-  return result.message || `Didn’t finish (${status})`
+  return result.message || `未完成（${status}）`
 }
 
 /**
@@ -96,7 +103,7 @@ function settleSteps() {
   for (const row of steps.value) {
     if (row.type === 'tool' && row.status === 'running') {
       row.status = 'unknown'
-      row.message = row.message || 'No result reported for this step'
+      row.message = row.message || '这一步没有返回结果'
     }
   }
 }
@@ -115,7 +122,7 @@ function pushResult(result) {
   if (question) steps.value = steps.value.filter((s) => s.id !== question.toolCallId)
   settleSteps()
 
-  const text = failure || (approvals.length ? '' : (result?.answer || (question ? '' : '(no text reply)')))
+  const text = failure || (approvals.length ? '' : (result?.answer || (question ? '' : '（没有文字回复）')))
   // 最后一轮不带工具调用，它流式显示的正文就是答复，下面作为消息正文显示；
   // 留在步骤里就是同一段话显示两遍
   const last = steps.value[steps.value.length - 1]
@@ -209,7 +216,7 @@ async function followRunningTask() {
  *
  * @returns 任务快照；失败返回 null
  */
-async function run(stream, failurePrefix = 'Failed') {
+async function run(stream, failurePrefix = '失败') {
   beginRun()
   try {
     const result = await stream()
@@ -222,7 +229,7 @@ async function run(stream, failurePrefix = 'Failed') {
     settleSteps()
     messages.value.push({
       role: 'ai',
-      text: `${failurePrefix}: ${e.message || 'unknown error'}`,
+      text: `${failurePrefix}：${e.message || '未知错误'}`,
       steps: takeSteps()
     })
     return null
@@ -288,7 +295,7 @@ async function approve(message) {
     }))
     return agentApi.continueTask(message.taskId,
         { approvedToolCallIds: approvals.map((a) => a.toolCallId) }, onTaskEvent)
-  }, 'Action failed')
+  }, '操作失败')
 }
 
 async function deny(message) {
@@ -300,7 +307,7 @@ async function deny(message) {
     const row = (message.steps || []).find((s) => s.id === approval.toolCallId)
     if (row) {
       row.status = 'cancelled'
-      row.message = 'You rejected this action'
+      row.message = '你拒绝了这个操作'
     }
   }
 

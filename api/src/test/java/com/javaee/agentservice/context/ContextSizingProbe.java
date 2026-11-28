@@ -1,5 +1,6 @@
 package com.javaee.agentservice.context;
 
+import com.javaee.agentservice.prompt.PromptEngineeringService;
 import com.javaee.agentservice.session.SessionManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.javaee.agentservice.model.NewTaskRequest;
@@ -70,7 +71,7 @@ class ContextSizingProbe {
      */
     @Test
     void reportsWhatOneRequestCostsBeforeAnythingIsSaid() throws Exception {
-        String systemPrompt = promptEngineeringService.agentSystemPrompt();
+        String systemPrompt = promptEngineeringService.agentSystemPrompt("", "");
         String toolSchemas = objectMapper.writeValueAsString(toolRegistry.modelTools());
 
         String sessionId = sessionManager.createSession(USER, null);
@@ -78,7 +79,7 @@ class ContextSizingProbe {
             AgentState state = AgentState.create("probe-floor", sessionId, USER,
                     new AgentState.RunConfig("总结这篇文档", "deepseek-flash",
                             systemPrompt, toolRegistry.selectableToolNames(),
-                            null, "all", "<workspace>", "", 20, 40),
+                            null, "all", 20),
                     System.currentTimeMillis());
             sessionManager.appendUser(sessionId, "probe-floor", "总结这篇文档");
             List<ChatMessage> chain = contextManager.buildMessages(state);
@@ -95,7 +96,7 @@ class ContextSizingProbe {
                         message.content().length());
             }
         } finally {
-            sessionManager.deleteSession(sessionId);
+            sessionManager.deleteSession(sessionId, USER);
         }
     }
 

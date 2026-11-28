@@ -72,7 +72,7 @@ class DocumentCreateToolTest {
         return AgentState.create("task-1", "session-1", 7L,
                 new AgentState.RunConfig(
                         "写份周报", "test-model", "system prompt",
-                        List.of("document_create"), null, "all", "<workspace>", "", 6, 8),
+                        List.of("document_create"), null, "all", 6),
                 0L);
     }
 }

@@ -10,8 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * @author qxk
- * @description: 全局异常捕获（统一返回）
+ *全局异常捕获（统一返回）
  * 使用@RestControllerAdvice注解实现全局异常处理，统一返回Result格式的错误信息
  */
 @Slf4j

@@ -47,7 +47,7 @@ public class StateUpdater {
     }
 
     /**
-     * 按模型声明的顺序，逐个把结果写进会话记录、计费、记下产物。
+     * 按模型声明的顺序，逐个把结果写进会话记录、计费、更新调用的错误记录、记下产物。
      *
      * <p>需要用户审批或回答的调用不写任何记录：链上留着它没有回应，续接时才执行。
      * 它们被收集起来一起交回，一批只打断用户一次。</p>
@@ -69,6 +69,7 @@ public class StateUpdater {
             }
 
             state.chargeToolCall();
+            state.recordToolResult(call, result);
             recordArtifacts(state, result);
             sessionManager.appendTool(state.getSessionId(), state.getTaskId(),
                     call.id(), call.name(), serialize(result));
@@ -108,8 +109,8 @@ public class StateUpdater {
     }
 
     /**
-     * Keeps a reference to what the call produced. The chain carries it too, for
-     * now: this survives the tool result being compacted away.
+     * Keeps a reference to what the call produced. The chain carries it too,
+     * but this survives the tool result being compacted away.
      *
      * <p>{@code persisted} is the tool's own claim that it created something
      * durable, not merely touched one — document_read returns a documentId too.</p>

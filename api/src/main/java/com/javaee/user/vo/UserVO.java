@@ -4,8 +4,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * @author qxk
- * @description: 用户响应VO
+ *用户响应VO
  */
 @Data
 public class UserVO {

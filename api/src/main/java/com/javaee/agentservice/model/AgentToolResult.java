@@ -47,6 +47,11 @@ public class AgentToolResult {
         return "action_required".equals(status);
     }
 
+    /** 工具报错了。不叫 isXxx，理由同上。 */
+    public boolean failed() {
+        return "error".equals(status);
+    }
+
     public void setData(Map<String, Object> data) {
         this.data = data != null ? new LinkedHashMap<>(data) : new LinkedHashMap<>();
     }

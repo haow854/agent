@@ -8,7 +8,7 @@
             <span class="brand-text">Docs</span>
           </div>
 
-          <div class="mode-switch" role="tablist" aria-label="Workspace mode">
+          <div class="mode-switch" role="tablist" aria-label="工作模式">
             <button
                 v-for="m in MODES"
                 :key="m.value"
@@ -30,7 +30,7 @@
               type="button"
               @click="startNewChat">
             <el-icon><EditPen /></el-icon>
-            <span>New chat</span>
+            <span>新对话</span>
             <el-icon class="primary-btn-tail"><Plus /></el-icon>
           </button>
 
@@ -41,14 +41,14 @@
               type="button"
               @click="coworkDocId = ''">
             <el-icon><Files /></el-icon>
-            <span>Files</span>
+            <span>文件</span>
             <span class="primary-btn-tail doc-count">{{ docList.length }}</span>
           </button>
 
           <input ref="fileInputRef" type="file" class="file-input" @change="onFileSelected" />
 
           <div class="doc-list-header">
-            <span>Chats</span>
+            <span>对话</span>
             <span class="doc-count">{{ sessionList.length }}</span>
           </div>
         </div>
@@ -78,13 +78,13 @@
                 @click.stop
                 @command="(cmd) => handleSessionCommand(cmd, s)"
             >
-              <button class="doc-more-btn" type="button" aria-label="Chat actions" @click.stop>
+              <button class="doc-more-btn" type="button" aria-label="对话操作" @click.stop>
                 <el-icon><MoreFilled /></el-icon>
               </button>
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="delete" icon="Delete" style="color: var(--danger)">
-                    Delete chat
+                    删除对话
                   </el-dropdown-item>
                 </el-dropdown-menu>
               </template>
@@ -93,15 +93,15 @@
 
           <div v-if="!sessionsLoading && sessionList.length === 0" class="doc-empty">
             <el-icon><ChatLineSquare /></el-icon>
-            <span>No chats yet</span>
-            <button type="button" @click="startNewChat">Start your first chat</button>
+            <span>还没有对话</span>
+            <button type="button" @click="startNewChat">开始第一个对话</button>
           </div>
         </div>
 
         <div class="aside-bottom">
           <button v-if="isAdminUser" class="utility-item" type="button" @click="goToAIOps">
             <el-icon><Setting /></el-icon>
-            <span>AI Ops</span>
+            <span>智能运维</span>
           </button>
           <el-dropdown trigger="click" placement="top-start" @command="handleUserCommand">
             <div class="user-profile">
@@ -113,7 +113,7 @@
             </div>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="logout" icon="SwitchButton" style="color: var(--danger)">Sign out</el-dropdown-item>
+                <el-dropdown-item command="logout" icon="SwitchButton" style="color: var(--danger)">退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -130,12 +130,12 @@
         <div class="main-container" v-else v-loading="loading">
           <div class="doc-section">
             <div class="section-header">
-              <h2>Documents <span class="doc-count">{{ docList.length }}</span></h2>
+              <h2>文档 <span class="doc-count">{{ docList.length }}</span></h2>
               <div class="header-actions">
                 <el-input
                     v-model="search"
                     class="doc-search"
-                    placeholder="Search documents…"
+                    placeholder="搜索文档…"
                     size="small"
                     prefix-icon="Search"
                     clearable
@@ -144,11 +144,11 @@
                 />
                 <el-button
                     size="small" icon="Upload"
-                    @click="triggerUpload">Upload</el-button>
+                    @click="triggerUpload">上传</el-button>
                 <el-button
                     v-if="myDocs.length"
                     type="danger" size="small" plain icon="Delete"
-                    @click="clearDirtyData">Clear all</el-button>
+                    @click="clearDirtyData">全部清空</el-button>
               </div>
             </div>
 
@@ -166,8 +166,8 @@
                       <el-icon class="more-btn"><MoreFilled /></el-icon>
                       <template #dropdown>
                         <el-dropdown-menu>
-                          <el-dropdown-item command="download" icon="Download">Download</el-dropdown-item>
-                          <el-dropdown-item v-if="doc.mine" command="delete" icon="Delete" style="color: var(--danger)">Delete document</el-dropdown-item>
+                          <el-dropdown-item command="download" icon="Download">下载</el-dropdown-item>
+                          <el-dropdown-item v-if="doc.mine" command="delete" icon="Delete" style="color: var(--danger)">删除文档</el-dropdown-item>
                         </el-dropdown-menu>
                       </template>
                     </el-dropdown>
@@ -175,7 +175,7 @@
                   <div class="doc-meta">
                     <span>{{ doc.time }}</span>
                     <el-tag size="small" :type="doc.analyzed ? 'success' : 'info'" round effect="light">
-                      {{ doc.analyzed ? 'Ready' : 'Pending' }}
+                      {{ doc.analyzed ? '已分析' : '待分析' }}
                     </el-tag>
                   </div>
                 </div>
@@ -184,8 +184,8 @@
 
             <div v-else-if="!loading" class="doc-empty">
               <el-icon><Document /></el-icon>
-              <span>{{ search ? 'No matching documents' : 'No documents yet' }}</span>
-              <button v-if="!search" type="button" @click="triggerUpload">Upload your first document</button>
+              <span>{{ search ? '没有匹配的文档' : '还没有文档' }}</span>
+              <button v-if="!search" type="button" @click="triggerUpload">上传第一篇文档</button>
             </div>
           </div>
         </div>
@@ -214,15 +214,15 @@ const EditorPane = defineAsyncComponent(() => import('../editor/EditorPane.vue')
 const { sessionList, sessionsLoading, fetchSessions } = useAgentSessions()
 
 const MODES = [
-  { value: 'chat', label: 'Chat', icon: 'ChatLineSquare' },
-  { value: 'cowork', label: 'Cowork', icon: 'Files' }
+  { value: 'chat', label: '对话', icon: 'ChatLineSquare' },
+  { value: 'cowork', label: '协作', icon: 'Files' }
 ]
 
 const { sessionId, openSession: openChatSession, startNewSession } = useAgentChat()
 
 const router = useRouter()
 const loading = ref(false)
-const currentUserName = ref('User')
+const currentUserName = ref('用户')
 const docList = ref([])
 const search = ref('')
 const fileInputRef = ref(null)
@@ -237,8 +237,8 @@ const fetchUser = async () => {
   if (uid) {
     try {
       const res = await userApi.getUserInfo(uid)
-      currentUserName.value = res.data.username || 'User'
-    } catch (e) { currentUserName.value = 'User' }
+      currentUserName.value = res.data.username || '用户'
+    } catch (e) { currentUserName.value = '用户' }
   }
 }
 
@@ -247,8 +247,8 @@ const fetchUser = async () => {
 const toCard = (item) => ({
   id: item.id,
   fileId: item.fileId,
-  name: item.title || 'Untitled',
-  time: item.createTime ? new Date(item.createTime).toLocaleDateString() : 'Unknown',
+  name: item.title || '无标题',
+  time: item.createTime ? new Date(item.createTime).toLocaleDateString() : '未知',
   analyzed: !!item.summary,
   mine: String(item.userId) === getCurrentUserId()
 })
@@ -288,9 +288,9 @@ const handleSearch = async () => {
     if (res.data) {
       docList.value = res.data.map(toCard)
     }
-    ElMessage.success(`Found ${docList.value.length} matching documents`)
+    ElMessage.success(`找到 ${docList.value.length} 篇匹配的文档`)
   } catch (e) {
-    ElMessage.error('Search failed')
+    ElMessage.error('搜索失败')
   } finally {
     loading.value = false
   }
@@ -308,12 +308,12 @@ const onFileSelected = async (event) => {
   try {
     await docApi.uploadDoc(rawFile)
 
-    ElMessage.success(`“${rawFile.name}” uploaded`)
+    ElMessage.success(`“${rawFile.name}”已上传`)
     await fetchFiles()
     event.target.value = ''
   } catch (e) {
     console.error('Upload failed', e)
-    ElMessage.error('Upload failed')
+    ElMessage.error('上传失败')
   } finally {
     event.target.value = ''
     loading.value = false
@@ -323,13 +323,13 @@ const onFileSelected = async (event) => {
 // 卡片逻辑(删除下载)
 const handleCardCommand = async (cmd, doc) => {
   if (cmd === 'delete') {
-    ElMessageBox.confirm(`Permanently delete “${doc.name}”?`).then(async () => {
+    ElMessageBox.confirm(`确定永久删除“${doc.name}”？`).then(async () => {
       loading.value = true
       try {
         await docApi.deleteDoc(doc.id)
-        ElMessage.success('Deleted')
+        ElMessage.success('已删除')
         fetchFiles()
-      } catch (e) { ElMessage.error('Delete failed') }
+      } catch (e) { ElMessage.error('删除失败') }
       finally { loading.value = false }
     }).catch(() => {})
   }
@@ -354,8 +354,8 @@ const handleCardCommand = async (cmd, doc) => {
       const link = document.createElement('a')
       link.href = url; link.setAttribute('download', `${doc.name}.doc`)
       document.body.appendChild(link); link.click(); document.body.removeChild(link)
-      window.URL.revokeObjectURL(url); ElMessage.success('Downloaded')
-    } catch (e) { ElMessage.error('Could not fetch the latest content') }
+      window.URL.revokeObjectURL(url); ElMessage.success('已下载')
+    } catch (e) { ElMessage.error('获取最新内容失败') }
     finally { loading.value = false }
   }
 }
@@ -364,9 +364,9 @@ const handleCardCommand = async (cmd, doc) => {
 const myDocs = computed(() => docList.value.filter(d => d.mine))
 
 const clearDirtyData = () => {
-  ElMessageBox.confirm(`This permanently deletes all ${myDocs.value.length} of your documents. Documents shared with you are kept. Continue?`, 'Clear all documents', {
-    confirmButtonText: 'Delete',
-    cancelButtonText: 'Cancel',
+  ElMessageBox.confirm(`将永久删除你的全部 ${myDocs.value.length} 篇文档，别人分享给你的文档会保留。是否继续？`, '清空全部文档', {
+    confirmButtonText: '删除',
+    cancelButtonText: '取消',
     type: 'warning'
   }).then(async () => {
     loading.value = true
@@ -374,7 +374,7 @@ const clearDirtyData = () => {
       await docApi.deleteDoc(doc.id).catch(()=>{})
     }
     loading.value = false
-    ElMessage.success('Your documents were cleared')
+    ElMessage.success('你的文档已清空')
     fetchFiles()
   }).catch(() => {})
 }
@@ -385,7 +385,7 @@ const formatTime = (ms) => ms ? new Date(ms).toLocaleDateString() : ''
 const openSession = (s) => {
   if (dashboardMode.value === 'cowork') {
     if (!s.documentId) {
-      ElMessage.info('This chat isn’t linked to a document yet')
+      ElMessage.info('这个对话还没有关联文档')
       return
     }
     coworkDocId.value = s.documentId
@@ -396,13 +396,13 @@ const openSession = (s) => {
 
 const handleSessionCommand = async (cmd, s) => {
   if (cmd === 'delete') {
-    await ElMessageBox.confirm('Deleting this chat removes its history for good. Continue?', 'Delete chat', {
-      confirmButtonText: 'Delete', cancelButtonText: 'Cancel', type: 'warning'
+    await ElMessageBox.confirm('删除后该对话的记录将无法恢复，是否继续？', '删除对话', {
+      confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning'
     })
     await agentApi.deleteSession(s.sessionId)
     // 删的正好是当前会话，别让它留在 localStorage 里被下一条消息接着用
     if (sessionId.value === s.sessionId) startNewSession()
-    ElMessage.success('Deleted')
+    ElMessage.success('已删除')
     return fetchSessions()
   }
 

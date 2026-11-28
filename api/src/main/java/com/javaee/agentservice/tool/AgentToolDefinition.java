@@ -60,8 +60,8 @@ public class AgentToolDefinition {
         }
 
         /**
-         * The run stops for an approval token before this tool runs, and resumes
-         * only once the user has granted one for these exact parameters.
+         * The run stops before this tool runs, and runs the call only once the
+         * user has approved that call.
          *
          * <p>Declared by the tool rather than looked up in a policy table so that
          * adding a tool is one edit. A table would leave a new tool unlisted, and

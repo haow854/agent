@@ -131,13 +131,7 @@ public class AgentToolGateway {
         }
     }
 
-    /**
-     * Checks the arguments against the declared schema.
-     *
-     * <p>Knows no tool by name. It used to carry one exception — file-delete's
-     * two interchangeable targets — which is gone now that the tool addresses
-     * a document and nothing else.</p>
-     */
+    /** Checks the arguments against the declared schema. Knows no tool by name. */
     private AgentToolResult validationError(AgentToolDefinition definition,
                                             Map<String, Object> params) {
         List<String> missing = definition.getParameterSchema().values().stream()

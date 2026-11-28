@@ -1,5 +1,6 @@
 package com.javaee.agentservice.context;
 
+import com.javaee.agentservice.prompt.PromptEngineeringService;
 import com.javaee.agentservice.session.SessionManager;
 import com.javaee.agentservice.session.SessionMessage;
 import com.javaee.agentservice.session.SessionSummary;
@@ -42,6 +43,7 @@ class ContextManagerTest {
         ReflectionTestUtils.setField(contextManager, "objectMapper", new ObjectMapper());
         ReflectionTestUtils.setField(contextManager, "sessionManager", sessionManager);
         ReflectionTestUtils.setField(contextManager, "summaryMapper", summaryMapper);
+        ReflectionTestUtils.setField(contextManager, "promptEngineeringService", new PromptEngineeringService());
         ReflectionTestUtils.setField(contextManager, "charsPerToken", 1.5);
     }
 
@@ -71,8 +73,7 @@ class ContextManagerTest {
                 .extracting(AssistantMessage.ToolCall::id).containsExactly("call-a");
         assertThat(messages.get(3)).isInstanceOf(ToolMessage.class);
         assertThat(messages.get(4).content()).isEqualTo("总结如下");
-        assertThat(messages.get(5).content())
-                .endsWith("<user_request>\n再润色一下\n</user_request>");
+        assertThat(messages.get(5).content()).isEqualTo("再润色一下");
         assertThat(((AssistantMessage) messages.get(6)).toolCalls())
                 .extracting(AssistantMessage.ToolCall::id).containsExactly("call-b");
         assertThat(messages.get(7)).isInstanceOf(ToolMessage.class);
@@ -189,9 +190,9 @@ class ContextManagerTest {
                         assertThat(message.content()).isEqualTo("frozen system prompt"));
     }
 
-    /** Ambient state is attached to the current question, not made a turn. */
+    /** 工作区和记忆在系统提示词里，用户消息原样发出，前后任务都一样。 */
     @Test
-    void attachesBlocksToCurrentQuestionOnly() {
+    void sendsUserMessagesAsStored() {
         history(
                 user(1, "task-1", "旧问题"),
                 assistant(2, "task-1", "旧回答"),
@@ -200,14 +201,8 @@ class ContextManagerTest {
 
         List<ChatMessage> messages = contextManager.buildMessages(state("task-2"));
 
-        assertThat(messages.get(1).content())
-                .isEqualTo("旧问题")
-                .doesNotContain("workspace");
-        // 逐字取自配置，不在这里现算——现算意味着 run 改一次文档就重写一次链头。
-        assertThat(messages.get(3).content())
-                .startsWith("<workspace>\nscope: all\n</workspace>")
-                .doesNotContain("<memory>")
-                .endsWith("<user_request>\n新问题\n</user_request>");
+        assertThat(messages.get(1).content()).isEqualTo("旧问题");
+        assertThat(messages.get(3).content()).isEqualTo("新问题");
     }
 
     @Test
@@ -365,8 +360,7 @@ class ContextManagerTest {
     private AgentState state(String taskId) {
         AgentState.RunConfig config = new AgentState.RunConfig(
                 "当前问题", "test-model", "frozen system prompt",
-                List.of("document_read"), null, "all",
-                "<workspace>\nscope: all\n</workspace>", "", 6, 8);
+                List.of("document_read"), null, "all", 6);
         return AgentState.create(taskId, "session-1", 1L, config, 0L);
     }
 }

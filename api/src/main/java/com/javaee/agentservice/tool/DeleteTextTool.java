@@ -29,8 +29,8 @@ public class DeleteTextTool implements AgentTool {
     @Override
     public AgentToolDefinition definition() {
         return AgentToolDefinition.tool("delete_text")
-                .desc("从文档中删除一段文本。old 必须逐字取自 document_read 的输出且在全文中唯一。"
-                        + "删掉整段的文字时该段落本身也会被移除。")
+                .desc("从文档中删除一段文本。old 必须逐字取自 document_read 的输出且在全文中唯一；"
+                        + "可以跨好几段，一次删掉一整节。删掉整段的文字时该段落本身也会被移除。")
                 .requiresApproval()
                 .required("documentId", Param.string("业务文档ID，必填"))
                 .required("old", Param.string("要删除的原文，必须唯一"))

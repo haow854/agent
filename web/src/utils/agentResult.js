@@ -6,7 +6,7 @@
 
 const card = (documentId, title) => ({
   documentId,
-  title: title || 'Untitled'
+  title: title || '无标题'
 })
 
 /**

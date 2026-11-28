@@ -6,8 +6,7 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * @author qxk
- * @description: 全局统一返回结果（核心）
+ *全局统一返回结果（核心）
  */
 @Data
 public class Result<T> implements Serializable {

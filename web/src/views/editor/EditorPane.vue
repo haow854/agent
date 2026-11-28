@@ -14,8 +14,8 @@
           @retry="connect" />
 
       <div class="header-right">
-        <el-button type="primary" size="small" round icon="Check" @click="handleManualSave" :loading="isSaving">Save</el-button>
-        <el-button size="small" round icon="Download" @click="handleDownload">Download</el-button>
+        <el-button type="primary" size="small" round icon="Check" @click="handleManualSave" :loading="isSaving">保存</el-button>
+        <el-button size="small" round icon="Download" @click="handleDownload">下载</el-button>
         <el-avatar :size="30" class="user-avatar">{{ currentUserName.charAt(0).toUpperCase() }}</el-avatar>
       </div>
     </header>
@@ -23,12 +23,12 @@
     <div class="workspace" v-loading="docLoading">
       <aside class="left-sidebar" v-if="textStats">
         <div class="sidebar-section">
-          <div class="section-title"><el-icon><DataLine /></el-icon> Text stats</div>
+          <div class="section-title"><el-icon><DataLine /></el-icon> 文本统计</div>
           <div class="stats-grid">
-            <div class="stat-item"><span class="num">{{ textStats.totalCharacters || 0 }}</span><span class="desc">Characters</span></div>
-            <div class="stat-item"><span class="num">{{ textStats.lines || 0 }}</span><span class="desc">Paragraphs</span></div>
-            <div class="stat-item"><span class="num">{{ textStats.chineseCharacters || 0 }}</span><span class="desc">Chinese chars</span></div>
-            <div class="stat-item"><span class="num">{{ textStats.punctuations || 0 }}</span><span class="desc">Punctuation</span></div>
+            <div class="stat-item"><span class="num">{{ textStats.totalCharacters || 0 }}</span><span class="desc">总字符</span></div>
+            <div class="stat-item"><span class="num">{{ textStats.lines || 0 }}</span><span class="desc">段落</span></div>
+            <div class="stat-item"><span class="num">{{ textStats.chineseCharacters || 0 }}</span><span class="desc">汉字</span></div>
+            <div class="stat-item"><span class="num">{{ textStats.punctuations || 0 }}</span><span class="desc">标点</span></div>
           </div>
         </div>
       </aside>
@@ -46,22 +46,23 @@
       <aside class="ai-sidebar">
         <div class="ai-header">
           <span class="ai-header-title">
-            <span class="ai-header-mark">◈</span> Docs Assistant
+            <span class="ai-header-mark">◈</span> 文档助手
           </span>
-          <el-select v-model="currentModel" size="small" placeholder="Model" style="width: 130px;">
+          <el-select v-model="currentModel" size="small" placeholder="模型" style="width: 130px;">
             <el-option v-for="m in modelOptions" :key="m.code" :label="m.name" :value="m.code" />
           </el-select>
         </div>
 
         <div class="chat-area" ref="chatArea" v-loading="historyLoading">
           <div v-if="!messages.length" class="chat-bubble ai">
-            Hi, I’m your writing assistant. Ask me anything, or tell me what to do with this document.
+            你好，我是你的写作助手。可以问我任何问题，或告诉我要对这篇文档做什么。
           </div>
 
           <template v-for="(msg, i) in messages" :key="i">
             <div :class="['chat-bubble', msg.role]">
               <AgentSteps :steps="msg.steps" />
-              <div v-if="msg.text" class="preserve-format">{{ msg.text }}</div>
+              <div v-if="msg.text && msg.role === 'user'" class="preserve-format">{{ msg.text }}</div>
+              <MarkdownText v-else-if="msg.text" :text="msg.text" />
 
               <ApprovalPrompt
                   v-if="msg.approvals?.length"
@@ -69,7 +70,7 @@
                   @approve="approve(msg)"
                   @deny="deny(msg)" />
               <div v-else-if="msg.approvalOutcome" class="approval-outcome" :class="msg.approvalOutcome">
-                {{ msg.approvalOutcome === 'approved' ? 'You approved this action' : 'You rejected this action — it did not run' }}
+                {{ msg.approvalOutcome === 'approved' ? '你已批准此操作' : '你已拒绝此操作，未执行' }}
               </div>
               <QuestionPrompt
                   v-if="msg.question"
@@ -81,7 +82,7 @@
                 <el-icon size="24" color="var(--brand)"><Document /></el-icon>
                 <div>
                   <div class="file-name">{{ msg.actionResult.title }}</div>
-                  <div class="file-desc">Open</div>
+                  <div class="file-desc">打开</div>
                 </div>
               </div>
             </div>
@@ -89,7 +90,7 @@
 
           <div v-if="isThinking" class="chat-bubble ai thinking">
             <AgentSteps :steps="steps" />
-            <div class="thinking-line"><el-icon class="is-loading"><Loading /></el-icon> Working…</div>
+            <div class="thinking-line"><el-icon class="is-loading"><Loading /></el-icon> 处理中…</div>
           </div>
         </div>
 
@@ -99,7 +100,7 @@
                 v-model="userMsg"
                 class="composer-input"
                 rows="3"
-                placeholder="Give an instruction — polish, summarize, proofread…"
+                placeholder="输入指令，如润色、总结、校对…"
                 @keydown.enter.exact.prevent="handleSend"
                 @focus="isInputFocused = true"
                 @blur="isInputFocused = false"
@@ -125,16 +126,16 @@
       </aside>
     </div>
 
-    <el-drawer v-model="showHistory" title="Version history" size="350px" direction="rtl">
+    <el-drawer v-model="showHistory" title="版本历史" size="350px" direction="rtl">
       <el-timeline v-if="versionList.length > 0">
         <el-timeline-item v-for="ver in versionList" :key="ver.id" :timestamp="new Date(ver.createTime).toLocaleString()" placement="top">
           <el-card shadow="hover" class="version-card">
-            <p>Version V{{ ver.versionNumber }}</p>
-            <el-button size="small" type="primary" plain style="margin-top:10px" @click="handleRestore(ver.versionNumber)">Restore</el-button>
+            <p>版本 V{{ ver.versionNumber }}</p>
+            <el-button size="small" type="primary" plain style="margin-top:10px" @click="handleRestore(ver.versionNumber)">恢复</el-button>
           </el-card>
         </el-timeline-item>
       </el-timeline>
-      <el-empty v-else description="No versions yet" />
+      <el-empty v-else description="暂无版本" />
     </el-drawer>
 
   </div>
@@ -154,6 +155,7 @@ import { useCollaboration } from '../../collaboration/useCollaboration'
 import DocEditor from '../../editor/DocEditor.vue'
 import DocPicker from '../components/DocPicker.vue'
 import AgentSteps from '../components/AgentSteps.vue'
+import MarkdownText from '../components/MarkdownText.vue'
 import ApprovalPrompt from '../components/ApprovalPrompt.vue'
 import QuestionPrompt from '../components/QuestionPrompt.vue'
 import { getEditorText } from '../../editor/editorInstance'
@@ -174,8 +176,8 @@ const { modelOptions, currentModel } = useAiModels()
 
 const isSaving = ref(false)
 const saveStatusText = ref('')
-const docName = ref('Untitled')
-const currentUserName = ref('User')
+const docName = ref('未命名')
+const currentUserName = ref('用户')
 const currentUserId = ref(localStorage.getItem('userId') || '1')
 const docContent = ref('')
 const docLoading = ref(false)
@@ -212,13 +214,13 @@ async function load() {
     const [docRes] = await Promise.all([
       docApi.getDocDetail(docId.value),
       userApi.getUserInfo(currentUserId.value)
-          .then(r => { currentUserName.value = r.data.username || 'User' })
+          .then(r => { currentUserName.value = r.data.username || '用户' })
           .catch(() => {})
     ])
     const data = docRes.data || docRes
-    docName.value = data.title || 'Untitled'
+    docName.value = data.title || '未命名'
     docContent.value = data.content || ''
-    saveStatusText.value = 'Saved'
+    saveStatusText.value = '已保存'
 
     docApi.getDocStats(docId.value)
         .then(res => { textStats.value = res.data })
@@ -228,8 +230,8 @@ async function load() {
     ready.value = true
   } catch (e) {
     console.error('Could not open the document', e)
-    docName.value = 'Could not open the document'
-    ElMessage.error('Could not open the document')
+    docName.value = '无法打开文档'
+    ElMessage.error('无法打开文档')
   } finally {
     docLoading.value = false
   }
@@ -259,19 +261,19 @@ const scrollToBottom = () => {
 watch(messages, scrollToBottom, { deep: true })
 
 const handleInput = () => {
-  saveStatusText.value = collabProvider.value ? 'Live sync on' : 'Unsaved changes'
+  saveStatusText.value = collabProvider.value ? '实时同步中' : '有未保存的修改'
 }
 
 const handleManualSave = async () => {
   isSaving.value = true
-  saveStatusText.value = 'Saving…'
+  saveStatusText.value = '保存中…'
   try {
     await docApi.updateDoc(docId.value, { title: docName.value, category: 'default' })
-    saveStatusText.value = 'Saved'
-    ElMessage.success('Saved')
+    saveStatusText.value = '已保存'
+    ElMessage.success('已保存')
   } catch (e) {
-    saveStatusText.value = 'Save failed'
-    ElMessage.error('Sync failed')
+    saveStatusText.value = '保存失败'
+    ElMessage.error('同步失败')
   } finally {
     isSaving.value = false
   }
@@ -284,21 +286,21 @@ const openHistoryDrawer = async () => {
 }
 
 const handleRestore = async (verNum) => {
-  ElMessageBox.confirm(`Restore this document to V${verNum}? Unsaved changes will be lost.`, 'Restore version').then(async () => {
+  ElMessageBox.confirm(`确定将文档恢复到 V${verNum}？未保存的修改将丢失。`, '恢复版本').then(async () => {
     try {
       await docApi.restoreVersion(docId.value, verNum)
-      ElMessage.success('Version restored')
+      ElMessage.success('已恢复该版本')
       showHistory.value = false
       await load()
     } catch (e) {
-      ElMessage.error('Restore failed')
+      ElMessage.error('恢复失败')
     }
   }).catch(() => {})
 }
 
 const handleDownload = async () => {
   isSaving.value = true
-  saveStatusText.value = 'Exporting…'
+  saveStatusText.value = '导出中…'
   try {
     // 包装成 Word 认得的格式，并强制保留空白符
     const wordHtml = `
@@ -309,10 +311,10 @@ const handleDownload = async () => {
       </body>
       </html>`
     downloadBlob(new Blob([wordHtml], { type: 'application/msword' }), `${docName.value}.doc`)
-    ElMessage.success('Exported')
-    saveStatusText.value = 'Saved'
+    ElMessage.success('已导出')
+    saveStatusText.value = '已保存'
   } catch (e) {
-    ElMessage.error('Download failed')
+    ElMessage.error('下载失败')
   } finally {
     isSaving.value = false
   }

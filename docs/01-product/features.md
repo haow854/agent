@@ -13,8 +13,8 @@
 | F-05 | 对话 | 上下文清理与自动压缩 | ✅ | `AutoCompactor`、`ContextManager` |
 | F-06 | 对话 | 长期记忆（remember / forget） | ✅ | |
 | F-07 | Agent 执行 | ReAct 循环、同批工具并发执行 | ✅ | `AgentLoop` 只做循环控制，五步见 [ADR-0007](../04-adr/0007-agent-loop-five-steps.md)；模型经 openai-java 调用，可选 DeepSeek（直连）、Qwen（百炼）、GPT，清单在 `application.yml` 的 `ai.models`，见 [ADR-0008](../04-adr/0008-openai-java-deepseek.md) |
-| F-08 | Agent 执行 | 任务在进程内并发执行，发消息直接返回 SSE 进度流，断线可接上 | 🟡 | 前后端完成，本地 Docker 演练通过，待上线（T-051）；模型输出流式完成（T-037，[ADR-0011](../04-adr/0011-stream-and-start-tools-early.md)）；[spec](specs/F-08-task-execution-and-progress.md) |
-| F-09 | Agent 执行 | 任务审批、取消、续接 | 🟡 | `ApprovalPrompt.vue`；取消无前端入口（T-017） |
+| F-08 | Agent 执行 | 任务在进程内并发执行，发消息直接返回 SSE 进度流，断线可接上 | ✅ | 已上线；模型输出流式，工具调用一收完整就执行（[ADR-0011](../04-adr/0011-stream-and-start-tools-early.md)）；[spec](specs/F-08-task-execution-and-progress.md) |
+| F-09 | Agent 执行 | 任务审批、取消、续接 | 🟡 | `ApprovalPrompt.vue`；批准按工具调用 id，不设期限；取消无前端入口（T-017） |
 | F-10 | Agent 执行 | 子 Agent | ✅ | `SubAgentTool` |
 | F-11 | 外部信息 | MCP 网页搜索与读取 | ✅ | 都走 Tavily 的远程 MCP（`tavily_search`、`tavily_extract`），网页不从本机下载（ADR-0005） |
 | F-12 | 文档协作 | 评论与批注 | 🟡 | 仅后端接口，前端未接入（T-009） |

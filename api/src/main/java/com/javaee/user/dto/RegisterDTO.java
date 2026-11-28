@@ -3,8 +3,7 @@ package com.javaee.user.dto;
 import lombok.Data;
 
 /**
- * @author qxk
- * @description: 注册请求DTO
+ *注册请求DTO
  */
 @Data
 public class RegisterDTO {

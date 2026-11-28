@@ -5,7 +5,7 @@ import com.javaee.agentservice.task.TaskEventStream;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.model.Checkpoint;
-import com.javaee.agentservice.context.PromptEngineeringService;
+import com.javaee.agentservice.prompt.PromptEngineeringService;
 import com.javaee.agentservice.context.AutoCompactor;
 import com.javaee.agentservice.context.ContextManager;
 import com.javaee.agentservice.session.SessionManager;
@@ -14,8 +14,12 @@ import com.javaee.agentservice.tool.AgentToolRegistry;
 import com.javaee.agentservice.llm.LlmClient;
 import com.javaee.agentservice.context.ModelToolDefinition;
 import com.javaee.agentservice.context.TokenUsage;
+import com.openai.core.http.Headers;
+import com.openai.errors.UnexpectedStatusCodeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import com.javaee.agentservice.context.AssistantMessage;
@@ -38,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -105,10 +110,13 @@ class AgentLoopBatchTest {
         ReflectionTestUtils.setField(stateUpdater, "sessionManager", sessionManager);
         ReflectionTestUtils.setField(stateUpdater, "objectMapper", new ObjectMapper());
 
+        ExitPolicy exitPolicy = new ExitPolicy();
+        ReflectionTestUtils.setField(exitPolicy, "maxSameCallFailures", 3);
+
         runner = new AgentLoop();
         ReflectionTestUtils.setField(runner, "contextManager", contextManager);
         ReflectionTestUtils.setField(runner, "modelCaller", modelCaller);
-        ReflectionTestUtils.setField(runner, "exitPolicy", new ExitPolicy());
+        ReflectionTestUtils.setField(runner, "exitPolicy", exitPolicy);
         ReflectionTestUtils.setField(runner, "toolExecutor", toolExecutor);
         ReflectionTestUtils.setField(runner, "stateUpdater", stateUpdater);
         ReflectionTestUtils.setField(runner, "checkpointStore", checkpointStore);
@@ -387,11 +395,10 @@ class AgentLoopBatchTest {
     }
 
     /**
-     * The batch that takes the run past its tool ceiling still runs whole —
-     * half a batch would leave calls on the chain with no response, and the
-     * overrun is at most one turn's worth. What the ceiling then buys is the
-     * next turn: it goes out with no tools, and says so, so the run ends with
-     * the answer it can already give rather than with an error.
+     * The round that uses up the last iteration still runs its whole batch —
+     * half a batch would leave calls on the chain with no response. The next
+     * turn goes out with no tools, and says so, so the run ends with the answer
+     * it can already give rather than with an error.
      */
     @Test
     void overrunsBudgetThenAnswersWithoutTools() {
@@ -400,7 +407,7 @@ class AgentLoopBatchTest {
         when(toolGateway.execute(any(), any(), anyBoolean()))
                 .thenReturn(AgentToolResult.success("web_search", "ok", Map.of()));
 
-        Checkpoint result = runner.run(checkpoint(running(6, 1)), Map.of(), List.of());
+        Checkpoint result = runner.run(checkpoint(running(1)), Map.of(), List.of());
 
         verify(toolGateway, times(2)).execute(any(), any(), anyBoolean());
         assertThat(result.state().getBudget().toolCallsUsed()).isEqualTo(2);
@@ -413,7 +420,7 @@ class AgentLoopBatchTest {
         // Silently withdrawing the tools the system prompt promised reads as a
         // malfunction, so the turn that loses them says why.
         assertThat(sent.getValue()).extracting(ChatMessage::content)
-                .anyMatch(text -> text != null && text.contains("额度已用尽"));
+                .anyMatch(text -> text != null && text.contains("轮数已用完"));
 
         assertThat(result.state().getStatus())
                 .isEqualTo(AgentState.TaskStatus.SUCCEEDED);
@@ -429,7 +436,7 @@ class AgentLoopBatchTest {
         when(toolGateway.execute(any(), any(), anyBoolean()))
                 .thenReturn(AgentToolResult.success("web_search", "ok", Map.of()));
 
-        Checkpoint result = runner.run(checkpoint(running(6, 4)), Map.of(), List.of());
+        Checkpoint result = runner.run(checkpoint(running(6)), Map.of(), List.of());
 
         ArgumentCaptor<List<ModelToolDefinition>> tools =
                 ArgumentCaptor.forClass(List.class);
@@ -468,6 +475,51 @@ class AgentLoopBatchTest {
         verify(modelClient, never()).stream(any(), any(), any(), any());
         assertThat(result.state().getStatus()).isEqualTo(AgentState.TaskStatus.FAILED);
         assertThat(result.state().getStoppedReason()).isEqualTo("context_exhausted");
+    }
+
+    /**
+     * 同样的调用连续失败 3 次之后模型又发它：不执行，给它一个"未执行"的结果，这一轮跑完就停。
+     */
+    @Test
+    void stopsInsteadOfRunningACallThatKeptFailing() {
+        model(reply(call("call-1", "web_search")));
+        when(toolGateway.execute(any(), any(), anyBoolean()))
+                .thenReturn(AgentToolResult.error("web_search", "搜索服务不可用"));
+
+        Checkpoint result = runner.run(checkpoint(running()), Map.of(), List.of());
+
+        verify(toolGateway, times(3)).execute(any(), any(), anyBoolean());
+        verify(sessionManager).appendTool(any(), any(), eq("call-1"), eq("web_search"),
+                contains("未执行：同样的工具和参数已经连续失败 3 次，最近一次的错误：搜索服务不可用"));
+        assertThat(result.state().getStoppedReason()).isEqualTo("repeated_tool_failure");
+    }
+
+    /**
+     * 重发还是同一个结果的错误按原因结束；限流和服务端出错是 SDK 重试用完之后才到这里的，
+     * 仍算运行失败。
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "401, model_auth_failed",
+            "403, model_auth_failed",
+            "402, model_balance_insufficient",
+            "400, model_request_rejected",
+            "404, model_request_rejected",
+            "422, model_request_rejected",
+            "429, run_failed",
+            "503, run_failed"
+    })
+    void endsWithTheReasonTheModelServiceGave(int status, String reason) {
+        when(modelClient.stream(any(), any(), any(), any())).thenThrow(
+                UnexpectedStatusCodeException.builder()
+                        .statusCode(status)
+                        .headers(Headers.builder().build())
+                        .build());
+
+        Checkpoint result = runner.run(checkpoint(running()), Map.of(), List.of());
+
+        assertThat(result.state().getStatus()).isEqualTo(AgentState.TaskStatus.FAILED);
+        assertThat(result.state().getStoppedReason()).isEqualTo(reason);
     }
 
     /** The model's replies, one per round, in order; each one said in full. */
@@ -515,14 +567,14 @@ class AgentLoopBatchTest {
     }
 
     private AgentState running() {
-        return running(6, 8);
+        return running(6);
     }
 
-    private AgentState running(int maxIterations, int maxToolCalls) {
+    private AgentState running(int maxIterations) {
         AgentState.RunConfig config = new AgentState.RunConfig(
                 "delete them", "test-model", "system prompt",
                 List.of("web_search", "ask_user", "delete_text"),
-                null, "all", "<workspace>", "", maxIterations, maxToolCalls);
+                null, "all", maxIterations);
         return AgentState.create(
                 "task-1", "session-1", 1L, config, 0L);
     }

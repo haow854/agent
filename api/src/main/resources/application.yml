@@ -118,24 +118,24 @@ ai:
   agent:
     # 请求里没指定模型时用它，必须是 ai.models 里的一个键。
     default-model: deepseek-flash
-    # 一个 run 的护栏，不是硬账：过线之后那一轮不再给工具，让模型收尾。
-    max-iterations: 30
-    max-tool-calls: 100
+    # 一个 run 最多跑几轮：到了之后那一轮不再给工具，让模型收尾。
+    max-iterations: 50
+    # 同一个工具用同样的参数连续失败几次之后，模型再发它就不执行，这一轮跑完就停。
+    max-same-call-failures: 3
     # 同时运行的任务数，多出来的排队。并发多了模型接口的限流会更常见。
     max-concurrent-tasks: 4
     document-list-max: 50
-    # Shorter than the session stream on purpose: a checkpoint names a slice
-    # of that stream, so one outliving it would resume into an empty chain.
+    # 任务的 checkpoint 在 Redis 里保留几天，过期后就查不到这个任务了。
     task-expiry-days: 3
-    # 一次读取的段落数上限。模型靠逐字引用读到的文本来定位改动，
+    # 一次读取的字数上限。模型靠逐字引用读到的文本来定位改动，
     # 所以窗口只在这里裁一次——网关再裁一刀会让引用对不上原文。
     # 必须小于 max-tool-result-chars。
     document-read-max-chars: 20000
     max-tool-result-chars: 24000
     # 微压缩：用户离开过一次（会话流里出现超过 after-ms 的断档）之后，走之前那摊
     # 工具结果的 data 换成占位符，toolName / status 这层信封照留。一直连着干活就
-    # 一条都不动，控体积是 autocompact 的事。时间取自两条记录的 stream id 之差，
-    # 不读挂钟：resume 重建出的链必须和崩之前发出去的是同一条。
+    # 一条都不动，控体积是 autocompact 的事。时间取自记录的写入时间，不读挂钟：
+    # 每一轮重建出的链要和上一轮发出去的一致，模型缓存的前缀才不会失效。
     microcompact-keep-recent-results: 10
     microcompact-after-ms: 86400000
     # 自动压缩：链涨到窗口的这个比例，就把更早的轮次折成摘要。量的是即将发出去

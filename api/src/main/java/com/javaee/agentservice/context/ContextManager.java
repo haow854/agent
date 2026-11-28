@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.StopException;
 import com.javaee.agentservice.model.StopReason;
+import com.javaee.agentservice.prompt.PromptEngineeringService;
 import com.javaee.agentservice.tool.AgentToolRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,11 +45,11 @@ import java.util.Set;
  * straight through empties nothing; size is {@link AutoCompactor}'s job.</p>
  *
  * <p>Prior conversation arrives as real turns rather than as a transcript
- * rendered into one message. What nobody said — the run's workspace and what the
- * user has been remembered to prefer — is pasted verbatim from the run's frozen
- * configuration and never computed here: a run that edits its own document, or
- * remembers something mid-session, would otherwise rewrite the head of its own
- * chain and lose the prefix the provider had cached.</p>
+ * rendered into one message. The system prompt, with the task's workspace and
+ * memory at its end, comes verbatim from the run's frozen configuration and is
+ * never computed here: a run that edits its own document, or remembers
+ * something mid-session, would otherwise rewrite the head of its own chain and
+ * lose the prefix the provider had cached.</p>
  */
 @Component
 public class ContextManager {
@@ -188,26 +189,12 @@ public class ContextManager {
                 ? Set.of()
                 : microcompact(history, currentTaskId, resumedAt);
 
-        String memory = state.getConfig().memoryBlock();
-        String workspace = state.getConfig().workspaceBlock();
-
         Set<String> declaredCalls = new HashSet<>();
-        boolean attached = false;
 
         for (SessionMessage message : history) {
-            boolean current = currentTaskId.equals(message.getTaskId());
-
             switch (message.getRole()) {
-                case "user" -> {
-                    String content = message.getContent() == null ? "" : message.getContent();
-                    if (current && !attached) {
-                        content = workspace
-                                + (memory.isEmpty() ? "" : "\n\n" + memory)
-                                + "\n\n<user_request>\n" + content + "\n</user_request>";
-                        attached = true;
-                    }
-                    messages.add(new UserMessage(content));
-                }
+                case "user" -> messages.add(new UserMessage(
+                        message.getContent() == null ? "" : message.getContent()));
                 case "assistant" -> {
                     List<AssistantMessage.ToolCall> calls = new ArrayList<>();
                     List<ToolCall> stored = message.getToolCalls();
@@ -287,12 +274,9 @@ public class ContextManager {
     }
 
     /**
-     * The same payload with its bulky fields cut short.
-     *
-     * <p>Which field holds the bulk is a per-tool question, so it is not asked:
-     * anything under {@code data} long enough to be worth cutting is cut,
-     * whatever it is called, and everything else — the ids, offsets and flags a
-     * re-read needs — is short and stays.</p>
+     * The same payload with all of {@code data} replaced by a placeholder. The
+     * envelope — tool name, status, message — stays, so the model still sees
+     * which tool ran and whether it worked.
      */
     private String withoutBody(String payload) {
         try {

@@ -1,8 +1,7 @@
 package com.javaee.common.constant;
 
 /**
- * @author qxk
- * @description: Redis键名枚举（避免硬编码）
+ *Redis键名枚举（避免硬编码）
  */
 public enum RedisKeyEnum {
     // 用户相关

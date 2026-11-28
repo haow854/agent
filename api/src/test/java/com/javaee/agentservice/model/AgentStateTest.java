@@ -1,9 +1,11 @@
 package com.javaee.agentservice.model;
 
+import com.javaee.agentservice.context.AssistantMessage;
 import com.javaee.agentservice.context.TokenUsage;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -73,15 +75,16 @@ class AgentStateTest {
     }
 
     @Test
-    void everyLimitCanExhaustTheBudgetOnItsOwn() {
-        AgentState iterations = running(config(2, 99));
-        iterations.chargeModelCall(TokenUsage.zero());
-        iterations.chargeModelCall(TokenUsage.zero());
-        assertThat(iterations.budgetExhausted()).isTrue();
+    void exhaustsTheBudgetOnRoundsOnly() {
+        AgentState state = running(config(2));
+        state.chargeToolCall();
+        state.chargeToolCall();
+        state.chargeToolCall();
+        state.chargeModelCall(TokenUsage.zero());
+        assertThat(state.budgetExhausted()).isFalse();
 
-        AgentState toolCalls = running(config(99, 1));
-        toolCalls.chargeToolCall();
-        assertThat(toolCalls.budgetExhausted()).isTrue();
+        state.chargeModelCall(TokenUsage.zero());
+        assertThat(state.budgetExhausted()).isTrue();
     }
 
     /**
@@ -92,11 +95,31 @@ class AgentStateTest {
      */
     @Test
     void countsTokensWithoutStoppingTheRunOverThem() {
-        AgentState state = running(config(99, 99));
+        AgentState state = running(config(99));
         state.chargeModelCall(new TokenUsage(1_000_000L, 0L, 1_000_000L));
 
         assertThat(state.budgetExhausted()).isFalse();
         assertThat(state.getBudget().usage().promptTokens()).isEqualTo(1_000_000L);
+    }
+
+    /** 同一个工具、同样的参数算同一个调用，不看调用 id；成功一次就删掉它的记录。 */
+    @Test
+    void tracksFailuresPerCallAndForgetsACallOnceItSucceeds() {
+        AgentState state = running();
+        AssistantMessage.ToolCall first = read("call-1", "a");
+        AssistantMessage.ToolCall again = read("call-2", "a");
+        AssistantMessage.ToolCall other = read("call-3", "b");
+
+        state.recordToolResult(first, AgentToolResult.error("document_read", "文档不存在"));
+        state.recordToolResult(again, AgentToolResult.error("document_read", "文档不存在"));
+        state.recordToolResult(other, AgentToolResult.success("document_read", "ok", Map.of()));
+
+        assertThat(state.failureOf(first).failures()).isEqualTo(2);
+        assertThat(state.failureOf(first).error()).isEqualTo("文档不存在");
+        assertThat(state.failureOf(other)).isNull();
+
+        state.recordToolResult(again, AgentToolResult.success("document_read", "ok", Map.of()));
+        assertThat(state.failureOf(first)).isNull();
     }
 
     @Test
@@ -111,18 +134,20 @@ class AgentStateTest {
     }
 
     private AgentState running() {
-        return running(config(6, 8));
+        return running(config(6));
+    }
+
+    private AssistantMessage.ToolCall read(String id, String documentId) {
+        return new AssistantMessage.ToolCall(id, "document_read", "{\"documentId\":\"" + documentId + "\"}");
     }
 
     private AgentState running(AgentState.RunConfig config) {
         return AgentState.create("task-1", "session-1", 1L, config, 0L);
     }
 
-    private AgentState.RunConfig config(
-            int maxIterations, int maxToolCalls) {
+    private AgentState.RunConfig config(int maxIterations) {
         return new AgentState.RunConfig(
                 "summarize", "test-model", "system prompt",
-                List.of("text_analyze"), null, "all", "<workspace>", "",
-                maxIterations, maxToolCalls);
+                List.of("text_analyze"), null, "all", maxIterations);
     }
 }

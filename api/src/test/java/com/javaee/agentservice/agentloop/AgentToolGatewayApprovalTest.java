@@ -33,7 +33,7 @@ class AgentToolGatewayApprovalTest {
 
         state = AgentState.create("task-1", "session-1", 7L,
                 new AgentState.RunConfig("goal", "test-model", "system prompt",
-                        List.of("destructive_tool"), "doc-1", "all", "<workspace>", "", 6, 8),
+                        List.of("destructive_tool"), "doc-1", "all", 6),
                 0L);
     }
 

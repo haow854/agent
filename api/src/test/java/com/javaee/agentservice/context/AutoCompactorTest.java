@@ -208,7 +208,7 @@ class AutoCompactorTest {
     private AgentState state(String taskId) {
         return AgentState.create(taskId, "session-1", 1L,
                 new AgentState.RunConfig("当前问题", "test-model", "system prompt",
-                        List.of("document_read"), null, "all", "<workspace>", "", 6, 8),
+                        List.of("document_read"), null, "all", 6),
                 0L);
     }
 }

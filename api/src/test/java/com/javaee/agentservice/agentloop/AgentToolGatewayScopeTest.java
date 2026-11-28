@@ -72,7 +72,7 @@ class AgentToolGatewayScopeTest {
         return AgentState.create("task-1", "session-1", 7L,
                 new AgentState.RunConfig("goal", "test-model", "system prompt",
                         List.of("scoped_tool", "unscoped_tool"),
-                        documentId, workspace, "<workspace>", "", 6, 8),
+                        documentId, workspace, 6),
                 0L);
     }
 

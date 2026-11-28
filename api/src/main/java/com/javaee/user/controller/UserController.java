@@ -17,8 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * @author qxk
- * @description: 用户控制器
+ *用户控制器
  */
 @Slf4j
 @RestController

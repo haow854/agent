@@ -8,6 +8,9 @@ import com.javaee.agentservice.context.TokenUsage;
 import com.javaee.agentservice.context.ToolMessage;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.context.ContextManager;
+import com.javaee.agentservice.model.StopException;
+import com.javaee.agentservice.model.StopReason;
+import com.openai.errors.OpenAIServiceException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,28 +45,41 @@ public class ModelCaller {
                                         ContextManager.Context context,
                                         Consumer<AssistantMessage.ToolCall> onToolCall) {
         String taskId = state.getTaskId();
-        LlmClient.ModelResponse response = modelClient.stream(
-                state.getConfig().model(), context.messages(), context.tools(),
-                new LlmClient.StreamListener() {
-                    @Override
-                    public void onReasoning(String text) {
-                        events.publish(taskId, "model_delta", Map.of("kind", "reasoning", "text", text));
-                    }
+        LlmClient.ModelResponse response;
+        try {
+            response = modelClient.stream(
+                    state.getConfig().model(), context.messages(), context.tools(),
+                    new LlmClient.StreamListener() {
+                        @Override
+                        public void onReasoning(String text) {
+                            events.publish(taskId, "model_delta", Map.of("kind", "reasoning", "text", text));
+                        }
 
-                    @Override
-                    public void onText(String text) {
-                        events.publish(taskId, "model_delta", Map.of("kind", "text", "text", text));
-                    }
+                        @Override
+                        public void onText(String text) {
+                            events.publish(taskId, "model_delta", Map.of("kind", "text", "text", text));
+                        }
 
-                    @Override
-                    public void onToolCall(AssistantMessage.ToolCall call) {
-                        events.publish(taskId, "tool_call", Map.of(
-                                "toolCallId", call.id(),
-                                "toolName", call.name(),
-                                "arguments", call.arguments()));
-                        onToolCall.accept(call);
-                    }
-                });
+                        @Override
+                        public void onToolCall(AssistantMessage.ToolCall call) {
+                            events.publish(taskId, "tool_call", Map.of(
+                                    "toolCallId", call.id(),
+                                    "toolName", call.name(),
+                                    "arguments", call.arguments()));
+                            onToolCall.accept(call);
+                        }
+                    });
+        } catch (OpenAIServiceException e) {
+            // 这几类错误重发还是同一个结果，SDK 不重试，这里按原因结束。限流、服务端出错由 SDK
+            // 重试过，用完了仍然失败的照常抛出，算运行失败
+            StopReason reason = switch (e.statusCode()) {
+                case 401, 403 -> StopReason.MODEL_AUTH_FAILED;
+                case 402 -> StopReason.MODEL_BALANCE_INSUFFICIENT;
+                case 400, 404, 422 -> StopReason.MODEL_REQUEST_REJECTED;
+                default -> throw e;
+            };
+            throw new StopException(reason, e.getMessage());
+        }
         AssistantMessage reply = response.message();
         state.chargeModelCall(response.usage());
         logUsage(state, response.usage(), context.messages());

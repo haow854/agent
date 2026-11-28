@@ -2,7 +2,7 @@
   <div class="approval-prompt" ref="root" tabindex="0" @keydown="handleKeydown">
     <div class="prompt-head">
       <el-icon><WarnTriangleFilled /></el-icon>
-      <span class="head-title">Approval needed</span>
+      <span class="head-title">需要你的批准</span>
     </div>
 
     <div class="prompt-calls">
@@ -15,7 +15,7 @@
       </div>
     </div>
 
-    <div class="prompt-question">Do you want to proceed?</div>
+    <div class="prompt-question">是否继续？</div>
     <div class="prompt-options">
       <button
           v-for="(option, i) in OPTIONS"
@@ -44,8 +44,8 @@ defineProps({
 const emit = defineEmits(['approve', 'deny'])
 
 const OPTIONS = [
-  { value: 'approve', label: 'Yes, run it' },
-  { value: 'deny', label: 'No, don’t run it' }
+  { value: 'approve', label: '是，执行' },
+  { value: 'deny', label: '否，不执行' }
 ]
 
 const root = ref(null)

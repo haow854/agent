@@ -74,7 +74,7 @@ class DocumentVersionListToolTest {
         return AgentState.create("task-1", "session-1", 7L,
                 new AgentState.RunConfig(
                         "回到上一版", "test-model", "system prompt",
-                        List.of("document_version_list"), "doc-1", "all", "<workspace>", "", 6, 8),
+                        List.of("document_version_list"), "doc-1", "all", 6),
                 0L);
     }
 }

@@ -49,7 +49,7 @@ export function streamTask(path, { body, onEvent } = {}) {
           } catch {
             clearSession()
             router.push('/login')
-            throw new FatalError('Your session expired. Please sign in again.')
+            throw new FatalError('登录已过期，请重新登录。')
           }
           throw new RetriableError()
         }

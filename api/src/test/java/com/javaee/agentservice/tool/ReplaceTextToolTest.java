@@ -76,9 +76,9 @@ class ReplaceTextToolTest {
     @Test
     void surfacesAnAmbiguousMatchAsAToolError() {
         when(collab.replace(any(), any(), any(), any()))
-                .thenReturn(Map.of("error", "这段文本出现了 5 次，请带上更多上下文使其唯一"));
+                .thenReturn(Map.of("error", "这段文本出现了 5 次，请带上前后相邻的文字使其唯一"));
 
-        assertThat(replace("季度", "月度").getMessage()).contains("更多上下文");
+        assertThat(replace("季度", "月度").getMessage()).contains("前后相邻的文字");
     }
 
     private AgentToolResult replace(String oldText, String newText) {
@@ -89,7 +89,7 @@ class ReplaceTextToolTest {
         return AgentState.create("task-1", "session-1", 7L,
                 new AgentState.RunConfig(
                         "改个错别字", "test-model", "system prompt",
-                        List.of("replace_text"), "doc-1", "all", "<workspace>", "", 6, 8),
+                        List.of("replace_text"), "doc-1", "all", 6),
                 0L);
     }
 }

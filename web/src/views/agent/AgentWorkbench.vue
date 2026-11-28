@@ -1,8 +1,8 @@
 <template>
   <div class="agent-workbench">
     <header class="workbench-header">
-      <h2>◈ Docs Agent Workbench</h2>
-      <p>Tools, agent runs, approvals and task history in one place.</p>
+      <h2>◈ 文档 Agent 工作台</h2>
+      <p>工具、Agent 运行、审批和任务历史，集中在这里。</p>
     </header>
 
     <!-- 整个页面用 el-scrollbar 包裹 -->
@@ -10,14 +10,14 @@
       <div class="workbench-content">
         <el-card class="overview-card" shadow="hover">
           <div class="overview-header">
-            <span>Overview</span>
+            <span>概览</span>
             <div class="actions">
-              <el-button type="primary" size="small" @click="fetchOverview" :loading="loading">Refresh</el-button>
+              <el-button type="primary" size="small" @click="fetchOverview" :loading="loading">刷新</el-button>
             </div>
           </div>
           <el-row :gutter="20" class="stat-row" v-if="overviewData">
-            <el-col :span="4"><div class="stat-box"><div class="num">{{ overviewData.tools?.length || 0 }}</div><div class="label">Tools</div></div></el-col>
-            <el-col :span="4"><div class="stat-box"><div class="num">{{ overviewData.tasks?.length || 0 }}</div><div class="label">Agent tasks</div></div></el-col>
+            <el-col :span="4"><div class="stat-box"><div class="num">{{ overviewData.tools?.length || 0 }}</div><div class="label">工具</div></div></el-col>
+            <el-col :span="4"><div class="stat-box"><div class="num">{{ overviewData.tasks?.length || 0 }}</div><div class="label">Agent 任务</div></div></el-col>
           </el-row>
         </el-card>
 
@@ -25,7 +25,7 @@
           <el-col :span="8">
             <el-card class="box-card" shadow="hover">
               <template #header>
-                <div class="card-title">1. Tool schemas ({{ toolsList.length }})</div>
+                <div class="card-title">1. 工具定义（{{ toolsList.length }}）</div>
               </template>
               <!-- 工具列表用 el-scrollbar -->
               <el-scrollbar max-height="400px" v-loading="loading">
@@ -45,12 +45,12 @@
 
             <el-card class="box-card mt-20" shadow="hover">
               <template #header>
-                <div class="card-title">2. Approvals (action required)</div>
+                <div class="card-title">2. 待审批操作</div>
               </template>
               <el-input v-model="approvalTaskId" placeholder="taskId" style="margin-bottom: 10px;" />
               <div class="approval-actions">
-                <el-button type="primary" @click="handleConfirmApproval" :loading="executing">Approve</el-button>
-                <el-button type="danger" plain @click="handleCancelApproval">Reject</el-button>
+                <el-button type="primary" @click="handleConfirmApproval" :loading="executing">批准</el-button>
+                <el-button type="danger" plain @click="handleCancelApproval">拒绝</el-button>
               </div>
             </el-card>
           </el-col>
@@ -58,24 +58,24 @@
           <el-col :span="16">
             <el-card class="box-card" shadow="hover">
               <template #header>
-                <div class="card-title">3. Run an agent task</div>
+                <div class="card-title">3. 运行 Agent 任务</div>
               </template>
               <el-input
                   v-model="agentPrompt"
                   type="textarea"
                   :rows="4"
-                  placeholder="e.g. summarize the meeting notes and pull out action items…"
+                  placeholder="例如：总结会议纪要，并列出待办事项…"
                   style="margin-bottom: 15px;"
               />
               <div class="execute-actions">
                 <el-button type="primary" size="large" @click="executeAgent" :loading="executing">
-                  <el-icon><VideoPlay /></el-icon> Run
+                  <el-icon><VideoPlay /></el-icon> 运行
                 </el-button>
               </div>
 
               <!-- 执行结果用 el-scrollbar -->
               <div class="result-viewer" v-if="executionResult">
-                <h4>Result / timeline</h4>
+                <h4>结果 / 时间线</h4>
                 <el-scrollbar max-height="300px">
                   <pre class="json-code">{{ JSON.stringify(executionResult, null, 2) }}</pre>
                 </el-scrollbar>
@@ -84,23 +84,23 @@
 
             <el-card class="box-card mt-20" shadow="hover">
               <template #header>
-                <div class="card-title">4. Task history</div>
+                <div class="card-title">4. 任务历史</div>
               </template>
               <!-- 任务历史表格用 el-scrollbar -->
               <el-scrollbar max-height="400px">
                 <el-table :data="tasksHistory" stripe style="width: 100%" size="small">
-                  <el-table-column prop="taskId" label="Task ID" width="220" show-overflow-tooltip />
-                  <el-table-column prop="task" label="Task" show-overflow-tooltip />
-                  <el-table-column prop="status" label="Status" width="100">
+                  <el-table-column prop="taskId" label="任务 ID" width="220" show-overflow-tooltip />
+                  <el-table-column prop="task" label="任务" show-overflow-tooltip />
+                  <el-table-column prop="status" label="状态" width="100">
                     <template #default="{ row }">
                       <el-tag :type="row.status === 'completed' ? 'success' : (row.status === 'action_required' ? 'warning' : 'info')">
                         {{ row.status }}
                       </el-tag>
                     </template>
                   </el-table-column>
-                  <el-table-column label="Actions" width="100">
+                  <el-table-column label="操作" width="100">
                     <template #default="{ row }">
-                      <el-button type="primary" link @click="viewTaskDetail(row.taskId)">Details</el-button>
+                      <el-button type="primary" link @click="viewTaskDetail(row.taskId)">详情</el-button>
                     </template>
                   </el-table-column>
                 </el-table>
@@ -141,7 +141,7 @@ const fetchOverview = async () => {
     tasksHistory.value = tasks.data || []
     overviewData.value = { tools: toolsList.value, tasks: tasksHistory.value }
   } catch (e) {
-    ElMessage.error('Could not load workbench data')
+    ElMessage.error('加载工作台数据失败')
   } finally {
     loading.value = false
   }
@@ -149,7 +149,7 @@ const fetchOverview = async () => {
 
 // 2. 发起 Agent tasks
 const executeAgent = async () => {
-  if (!agentPrompt.value.trim()) return ElMessage.warning('Enter an instruction')
+  if (!agentPrompt.value.trim()) return ElMessage.warning('请输入指令')
 
   executing.value = true
   executionResult.value = null
@@ -159,16 +159,16 @@ const executeAgent = async () => {
 
     // 如果需要审批
     if (result.status === 'action_required') {
-      ElMessage.warning('A high-risk action needs approval — see the panel on the left')
+      ElMessage.warning('有高风险操作需要审批，请看左侧面板')
       approvalTaskId.value = result.taskId || ''
       approvedCallIds.value = approvalsOf(result).map((a) => a.toolCallId)
     } else {
-      ElMessage.success('Done')
+      ElMessage.success('已完成')
     }
 
     fetchOverview() // 刷新列表
   } catch (e) {
-    ElMessage.error('Run failed')
+    ElMessage.error('运行失败')
   } finally {
     executing.value = false
   }
@@ -176,17 +176,17 @@ const executeAgent = async () => {
 
 // 3. 审批通过
 const handleConfirmApproval = async () => {
-  if (!approvalTaskId.value) return ElMessage.warning('Enter a taskId')
+  if (!approvalTaskId.value) return ElMessage.warning('请输入 taskId')
   executing.value = true
   try {
     executionResult.value = await agentApi.continueTask(approvalTaskId.value,
         { approvedToolCallIds: approvedCallIds.value })
-    ElMessage.success('Approved — the task ran on')
+    ElMessage.success('已批准，任务继续执行')
     approvalTaskId.value = ''
     approvedCallIds.value = []
     fetchOverview()
   } catch (e) {
-    ElMessage.error('Bad approval token, or the run failed')
+    ElMessage.error('审批凭证无效，或执行失败')
   } finally {
     executing.value = false
   }
@@ -197,12 +197,12 @@ const handleCancelApproval = async () => {
   if (!approvalTaskId.value) return
   try {
     await agentApi.cancelApproval(approvalTaskId.value)
-    ElMessage.success('Approval discarded')
+    ElMessage.success('已拒绝该操作')
     approvalTaskId.value = ''
     approvedCallIds.value = []
     fetchOverview()
   } catch (e) {
-    ElMessage.error('Cancel failed')
+    ElMessage.error('取消失败')
   }
 }
 
@@ -211,7 +211,7 @@ const viewTaskDetail = async (taskId) => {
   try {
     const res = await agentApi.getTaskHistory(taskId)
     executionResult.value = res.data // 直接在右侧的 JSON 框里展示快照
-    ElMessage.success('Task snapshot loaded')
+    ElMessage.success('已加载任务快照')
   } catch (e) {}
 }
 
