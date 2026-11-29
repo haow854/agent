@@ -195,7 +195,7 @@ public class AgentTaskResponseAssembler {
             AgentTaskResponse.StepResponse step = new AgentTaskResponse.StepResponse(
                     "step-" + (steps.size() + 1),
                     result.getToolName(),
-                    result.getStatus(),
+                    result.getStatus().value(),
                     result.getMessage(),
                     result.getDurationMs(),
                     result.needsUser());

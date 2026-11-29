@@ -120,18 +120,18 @@ ai:
     default-model: deepseek-flash
     # 一个 run 最多跑几轮：到了之后那一轮不再给工具，让模型收尾。
     max-iterations: 50
-    # 同一个工具用同样的参数连续失败几次之后，模型再发它就不执行，这一轮跑完就停。
-    max-same-call-failures: 3
+    # 同一个工具用同样的参数连续失败几次之后，模型再发它就不执行，结果里提示换方法，运行继续；
+    # 被拦下过还原样再发，这一轮跑完就停。为 2 时：第 1、2 次执行，第 3 次拦下提示，第 4 次结束。
+    max-same-call-failures: 2
     # 同时运行的任务数，多出来的排队。并发多了模型接口的限流会更常见。
     max-concurrent-tasks: 4
-    document-list-max: 50
     # 任务的 checkpoint 在 Redis 里保留几天，过期后就查不到这个任务了。
     task-expiry-days: 3
     # 一次读取的字数上限。模型靠逐字引用读到的文本来定位改动，
     # 所以窗口只在这里裁一次——网关再裁一刀会让引用对不上原文。
-    # 必须小于 max-tool-result-chars。
-    document-read-max-chars: 20000
-    max-tool-result-chars: 24000
+    # 必须小于 max-tool-result-chars；web_fetch 的单次上限写在它的参数注解上，也是 10000。
+    document-read-max-chars: 10000
+    max-tool-result-chars: 12000
     # 微压缩：用户离开过一次（会话流里出现超过 after-ms 的断档）之后，走之前那摊
     # 工具结果的 data 换成占位符，toolName / status 这层信封照留。一直连着干活就
     # 一条都不动，控体积是 autocompact 的事。时间取自记录的写入时间，不读挂钟：
@@ -147,27 +147,20 @@ ai:
     # 子 agent：一次 subagent 调用起一个用完即弃的循环，读文档的开销留在它自己
     # 的上下文里。max-concurrent 拦的是同时打模型的并发数，也顺带保证 tool-pool
     # 不会被几个几十秒的子任务占满。
-    # 轮数比工具调用数更能限住成本：读过的原文下一轮就被丢弃，链是常数级，
-    # 所以轮数放宽到够把一篇长文翻完。
+    # 只按轮数限：读过的原文下一轮就被丢弃，链是常数级，所以轮数放宽到够把一篇长文翻完。
     subagent:
-      max-rounds: 16
-      max-tool-calls: 30
+      max-rounds: 100
       max-concurrent: 3
-  # MCP 外部工具。连接在首次调用时才建立：未配置只影响这一个工具，不影响启动和测试。
-  # search 三选一：streamable-url = 远程 Streamable HTTP；url = 远程 SSE；command/args = 本地 stdio。
-  # Tavily 托管（免费 1000 次/月）：streamable-url=https://mcp.tavily.com/mcp/?tavilyApiKey=<key>，
-  #   tool-name=tavily_search，topk-param=max_results。web_fetch 也走这个连接，调 tavily_extract
-  # Brave 本地（免费 2000 次/月）：command=npx，args=-y,@modelcontextprotocol/server-brave-search，
-  #   需环境变量 BRAVE_API_KEY，tool-name/topk-param 用默认值
+  # 联网搜索（tavily_search）和网页读取（tavily_extract）走同一个 Tavily MCP 连接，首次调用时才建立：
+  # 未配置只影响这两个工具，不影响启动和测试。
+  # 线上：streamable-url=https://mcp.tavily.com/mcp/?tavilyApiKey=<key>（免费 1000 次/月）
+  # 评测 fixture-web：command=python，args=../eval/fixture_mcp/server.py（从 api/ 启动），用固定数据代替真实网页
   mcp:
     request-timeout-seconds: 20
     search:
       streamable-url: ${SEARCH_MCP_STREAMABLE_URL:}
-      url: ${SEARCH_MCP_URL:}
       command: ${SEARCH_MCP_COMMAND:}
       args: ${SEARCH_MCP_ARGS:}
-      tool-name: ${SEARCH_MCP_TOOL_NAME:brave_web_search}
-      topk-param: ${SEARCH_MCP_TOPK_PARAM:count}
   aiops:
     metrics:
       retention-ms: 900000

@@ -2321,7 +2321,7 @@
           "Agent 工具"
         ],
         "summary": "列出全部工具",
-        "description": "名称、说明和参数定义",
+        "description": "名称、说明和是否需要审批",
         "operationId": "list_1",
         "responses": {
           "200": {
@@ -3406,46 +3406,8 @@
           "description": {
             "type": "string"
           },
-          "parameterSchema": {
-            "type": "object",
-            "additionalProperties": {
-              "$ref": "#/components/schemas/Param"
-            }
-          },
           "requiresApproval": {
             "type": "boolean"
-          }
-        }
-      },
-      "Param": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "required": {
-            "type": "boolean"
-          },
-          "defaultValue": {
-            "type": "object"
-          },
-          "allowedValues": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
-          "minValue": {
-            "type": "number"
-          },
-          "maxValue": {
-            "type": "number"
           }
         }
       },

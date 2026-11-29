@@ -11,15 +11,12 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,12 +37,10 @@ class MemoryToolsTest {
     void remembersAgainstTheUserWhoStartedTheRun() {
         when(memoryStore.remember(any())).thenAnswer(call -> call.getArgument(0));
 
-        AgentToolResult result = remember.execute(Map.of(
-                "name", "summary-length",
-                "type", "preference",
-                "content", "摘要一律控制在 100 字内"), state());
+        AgentToolResult result = remember.execute(new RememberArgs(
+                "summary-length", MemoryType.PREFERENCE, "摘要一律控制在 100 字内", null), state());
 
-        assertThat(result.getStatus()).isEqualTo("success");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
         ArgumentCaptor<AgentMemory> saved = ArgumentCaptor.forClass(AgentMemory.class);
         verify(memoryStore).remember(saved.capture());
         assertThat(saved.getValue().getUserId()).isEqualTo(7L);
@@ -53,22 +48,14 @@ class MemoryToolsTest {
         assertThat(saved.getValue().getSourceTaskId()).isEqualTo("task-1");
     }
 
-    @Test
-    void refusesAnUnknownType() {
-        assertThatThrownBy(() -> remember.execute(Map.of(
-                "name", "x", "type", "whatever", "content", "y"), state()))
-                .isInstanceOf(IllegalArgumentException.class);
-        verify(memoryStore, never()).remember(any());
-    }
-
     /** 删一条不存在的记忆不是错误，如实回报即可。 */
     @Test
     void forgetReportsWhenThereWasNothingToRemove() {
         when(memoryStore.forget(anyLong(), anyString())).thenReturn(false);
 
-        AgentToolResult result = forget.execute(Map.of("name", "nope"), state());
+        AgentToolResult result = forget.execute(new ForgetArgs("nope"), state());
 
-        assertThat(result.getStatus()).isEqualTo("success");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
         assertThat(result.getData()).containsEntry("removed", false);
     }
 

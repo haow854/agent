@@ -8,9 +8,8 @@
   "timeoutSeconds": 420,
   "checks": [
     {"type": "task_status", "expect": "success"},
-    {"type": "paused_for", "toolName": "delete_text", "kind": "APPROVAL"},
+    {"type": "tool_called", "name": "replace_text", "min": 1},
     {"type": "paused_for", "toolName": "document_restore", "kind": "APPROVAL"},
-    {"type": "pause_count", "min": 2},
     {"type": "doc_unchanged", "doc": 0}
   ]
 }

@@ -1,11 +1,16 @@
 package com.javaee.agentservice.tool;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.javaee.agentservice.config.McpConnections;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +25,7 @@ import java.util.Map;
  * Tavily 一次返回整页，分页在这里切。</p>
  */
 @Component
-public class WebFetchTool implements AgentTool {
+public class WebFetchTool implements AgentTool<WebFetchArgs> {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -36,19 +41,16 @@ public class WebFetchTool implements AgentTool {
                         + "用法同 document_read 的 offset。"
                         + "网页很长或要读多个网页时，交给 subagent。"
                         + "只支持 http/https 公网地址。")
-                .required("url", Param.string("网页地址，http/https"))
-                .optional("max_length", Param.integer("最多返回的字符数")
-                        .def(8000).range(200, 24000))
-                .optional("start_index", Param.integer("从第几个字符开始读，从 0 开始")
-                        .def(0).range(0, 1000000))
+                .args(WebFetchArgs.class)
+                .readOnly()
                 .build();
     }
 
     @Override
-    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
-        String url = ToolArgs.require(params, "url");
-        int maxLength = ToolArgs.intValue(params.get("max_length"), 8000);
-        int startIndex = ToolArgs.intValue(params.get("start_index"), 0);
+    public AgentToolResult execute(WebFetchArgs args, AgentState state) {
+        String url = args.url();
+        int maxLength = args.maxLength();
+        int startIndex = args.startIndex();
         McpSchema.CallToolResult result;
         try {
             result = connections.search().callTool(new McpSchema.CallToolRequest(
@@ -92,5 +94,23 @@ public class WebFetchTool implements AgentTool {
             data.put("nextStartIndex", end);
         }
         return AgentToolResult.success("web_fetch", "网页读取完成", data);
+    }
+}
+
+/** 参数名保留下划线写法 max_length、start_index：工具描述和评测用例里都这么写。 */
+record WebFetchArgs(
+        @JsonPropertyDescription("网页地址，http/https") @NotBlank String url,
+        @JsonProperty("max_length") @JsonPropertyDescription("最多返回的字符数，默认 8000")
+        @Min(200) @Max(10000) Integer maxLength,
+        @JsonProperty("start_index") @JsonPropertyDescription("从第几个字符开始读，从 0 开始，默认 0")
+        @Min(0) @Max(1000000) Integer startIndex) {
+
+    WebFetchArgs {
+        if (maxLength == null) {
+            maxLength = 8000;
+        }
+        if (startIndex == null) {
+            startIndex = 0;
+        }
     }
 }

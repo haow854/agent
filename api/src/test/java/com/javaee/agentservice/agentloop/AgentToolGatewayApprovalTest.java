@@ -6,7 +6,6 @@ import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.tool.AgentTool;
 import com.javaee.agentservice.tool.AgentToolDefinition;
 import com.javaee.agentservice.tool.AgentToolRegistry;
-import com.javaee.agentservice.tool.Param;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import com.javaee.agentservice.context.AssistantMessage;
@@ -41,13 +40,12 @@ class AgentToolGatewayApprovalTest {
     void challengesACallNobodyApproved() {
         AgentToolResult result = call(false);
 
-        assertThat(result.needsUser()).isTrue();
-        assertThat(result.getData()).containsKey(AgentToolGateway.APPROVAL);
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.NEEDS_APPROVAL);
     }
 
     @Test
     void runsAnApprovedCall() {
-        assertThat(call(true).getStatus()).isEqualTo("success");
+        assertThat(call(true).getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
     }
 
     private AgentToolResult call(boolean approved) {
@@ -56,19 +54,22 @@ class AgentToolGatewayApprovalTest {
                 state, approved);
     }
 
-    private static final class DestructiveTool implements AgentTool {
+    record DocumentArgs(String documentId) {
+    }
+
+    private static final class DestructiveTool implements AgentTool<DocumentArgs> {
 
         @Override
         public AgentToolDefinition definition() {
             return AgentToolDefinition.tool("destructive_tool")
                     .desc("test tool")
-                    .required("documentId", Param.string("业务文档ID"))
+                    .args(DocumentArgs.class)
                     .requiresApproval()
                     .build();
         }
 
         @Override
-        public AgentToolResult execute(Map<String, Object> params, AgentState state) {
+        public AgentToolResult execute(DocumentArgs args, AgentState state) {
             return AgentToolResult.success("destructive_tool", "done", Map.of());
         }
     }

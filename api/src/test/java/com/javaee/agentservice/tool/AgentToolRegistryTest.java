@@ -27,7 +27,7 @@ class AgentToolRegistryTest {
 
     @Test
     void resolvesBothTheDefinitionAndTheBeanThatRunsIt() {
-        AgentTool alpha = stub("alpha");
+        AgentTool<NoArgs> alpha = stub("alpha");
         AgentToolRegistry registry = new AgentToolRegistry(List.of(alpha));
 
         assertThat(registry.get("alpha").getName()).isEqualTo("alpha");
@@ -48,15 +48,18 @@ class AgentToolRegistryTest {
                 .hasMessageContaining("alpha");
     }
 
-    private AgentTool stub(String name) {
-        return new AgentTool() {
+    record NoArgs() {
+    }
+
+    private AgentTool<NoArgs> stub(String name) {
+        return new AgentTool<>() {
             @Override
             public AgentToolDefinition definition() {
-                return AgentToolDefinition.tool(name).desc("test tool").build();
+                return AgentToolDefinition.tool(name).desc("test tool").args(NoArgs.class).build();
             }
 
             @Override
-            public AgentToolResult execute(Map<String, Object> params, AgentState state) {
+            public AgentToolResult execute(NoArgs args, AgentState state) {
                 return AgentToolResult.success(name, "done", Map.of());
             }
         };

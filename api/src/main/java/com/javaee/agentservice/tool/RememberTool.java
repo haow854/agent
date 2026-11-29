@@ -1,10 +1,13 @@
 package com.javaee.agentservice.tool;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.javaee.agentservice.memory.AgentMemory;
 import com.javaee.agentservice.memory.AgentMemoryStore;
 import com.javaee.agentservice.memory.MemoryType;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +20,7 @@ import java.util.Map;
  * <p>不走审批：写记忆不销毁任何东西，工具日志里可见，写错了有 forget。</p>
  */
 @Component
-public class RememberTool implements AgentTool {
+public class RememberTool implements AgentTool<RememberArgs> {
 
     @Autowired
     private AgentMemoryStore memoryStore;
@@ -29,23 +32,18 @@ public class RememberTool implements AgentTool {
                         + "判据：删掉它下次行为会不会变？不会变就别记。"
                         + "不要记发生过什么、任务结果、文档正文——这些别处已有。"
                         + "name 用稳定的 kebab-case，同名会覆盖：改一条偏好请沿用原 name，不要新造。")
-                .required("name", Param.string("kebab-case 标识，如 summary-length"))
-                .required("type", Param.string("记忆类型")
-                        .oneOf("preference", "constraint", "project", "reference"))
-                .required("content", Param.string("一句祈使句，如“摘要一律控制在 100 字内”"))
-                .optional("documentId", Param.string(
-                        "只对某篇文档成立时填它；对所有文档都成立就留空"))
+                .args(RememberArgs.class)
                 .build();
     }
 
     @Override
-    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
+    public AgentToolResult execute(RememberArgs args, AgentState state) {
         AgentMemory memory = new AgentMemory();
         memory.setUserId(state.getUserId());
-        memory.setName(ToolArgs.require(params, "name"));
-        memory.setType(MemoryType.of(ToolArgs.require(params, "type")).name());
-        memory.setContent(ToolArgs.require(params, "content"));
-        memory.setDocumentId(ToolArgs.asString(params.get("documentId")));
+        memory.setName(args.name());
+        memory.setType(args.type().name());
+        memory.setContent(args.content());
+        memory.setDocumentId(args.documentId());
         memory.setSourceTaskId(state.getTaskId());
 
         AgentMemory saved = memoryStore.remember(memory);
@@ -56,4 +54,11 @@ public class RememberTool implements AgentTool {
         data.put("content", saved.getContent());
         return AgentToolResult.success("remember", "已记住: " + saved.getName(), data);
     }
+}
+
+record RememberArgs(
+        @JsonPropertyDescription("kebab-case 标识，如 summary-length") @NotBlank String name,
+        @JsonPropertyDescription("记忆类型") @NotNull MemoryType type,
+        @JsonPropertyDescription("一句祈使句，如“摘要一律控制在 100 字内”") @NotBlank String content,
+        @JsonPropertyDescription("只对某篇文档成立时填它；对所有文档都成立就留空") String documentId) {
 }

@@ -11,7 +11,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,10 +36,10 @@ class DocumentCreateToolTest {
      */
     @Test
     void createsARealDocumentAndHandsBackItsId() {
-        AgentToolResult result = tool.execute(Map.of(
-                "title", "周报", "content", "# 本周\n\n做完了。"), state());
+        AgentToolResult result = tool.execute(
+                new DocumentCreateArgs("周报", "# 本周\n\n做完了。", null), state());
 
-        assertThat(result.getStatus()).isEqualTo("success");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
         assertThat(result.getData())
                 .containsEntry("title", "周报")
                 .containsEntry("persisted", true)
@@ -56,8 +55,8 @@ class DocumentCreateToolTest {
     /** 标题落在文档列表和标签页里，换行会把那一行显示撑坏。 */
     @Test
     void flattensTheTitleOntoOneLine() {
-        AgentToolResult result = tool.execute(Map.of(
-                "title", "第一行\n第二行", "content", "正文"), state());
+        AgentToolResult result = tool.execute(
+                new DocumentCreateArgs("第一行\n第二行", "正文", null), state());
 
         assertThat(result.getData()).containsEntry("title", "第一行 第二行");
     }

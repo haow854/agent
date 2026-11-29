@@ -22,7 +22,7 @@ class ExitPolicyTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(policy, "maxSameCallFailures", 3);
+        ReflectionTestUtils.setField(policy, "maxSameCallFailures", 2);
         state = AgentState.create("task-1", "session-1", 1L, new AgentState.RunConfig(
                 "goal", "test-model", "system prompt", List.of("web_search"),
                 null, "all", 6), 0L);
@@ -66,12 +66,18 @@ class ExitPolicyTest {
                 .contains(StopReason.MODEL_STREAM_INTERRUPTED);
     }
 
-    /** 同样的调用失败两次还能再试；失败到第三次，模型再发它就不执行，这一轮跑完就停。 */
+    /**
+     * 同样的调用失败一次还能再试；失败两次以后再发就不执行、提示换方法，运行继续；
+     * 被拦下过（拦下的那次也记一次失败）还原样再发，这一轮跑完就停。
+     */
     @Test
-    void refusesACallThatKeptFailingWithTheSameArguments() {
+    void refusesACallThatKeptFailingThenStopsWhenItComesBackAgain() {
         AssistantMessage.ToolCall call = searching().toolCalls().get(0);
-        recordFailures(call, 2);
+        recordFailures(call, 1);
         assertThat(policy.refuses(state, call)).isFalse();
+
+        recordFailures(call, 1);
+        assertThat(policy.refuses(state, call)).isTrue();
         assertThat(policy.check(state, context(false), response(searching(), LlmClient.End.COMPLETE))).isEmpty();
 
         recordFailures(call, 1);

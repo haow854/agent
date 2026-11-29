@@ -64,7 +64,9 @@ public class StateUpdater {
             AssistantMessage.ToolCall call = calls.get(i);
             AgentToolResult result = results.get(i);
             if (result.needsUser()) {
-                needsUser.add(pendingFrom(call, result));
+                needsUser.add(result.getStatus() == AgentToolResult.Status.NEEDS_APPROVAL
+                        ? AgentState.Pending.approval(call.id(), call.name())
+                        : AgentState.Pending.askUser(call.id(), call.name()));
                 continue;
             }
 
@@ -98,14 +100,6 @@ public class StateUpdater {
             sessionManager.appendTool(state.getSessionId(), state.getTaskId(),
                     pending.toolCallId(), pending.toolName(), serialize(result));
         }
-    }
-
-    private AgentState.Pending pendingFrom(AssistantMessage.ToolCall call,
-                                           AgentToolResult result) {
-        if (result.getData().containsKey(AgentToolGateway.APPROVAL)) {
-            return AgentState.Pending.approval(call.id(), result.getToolName());
-        }
-        return AgentState.Pending.askUser(call.id(), result.getToolName());
     }
 
     /**

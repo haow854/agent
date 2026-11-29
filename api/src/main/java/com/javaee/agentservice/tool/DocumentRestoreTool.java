@@ -1,9 +1,14 @@
 package com.javaee.agentservice.tool;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.documentservice.service.DocumentService;
 import com.javaee.documentservice.vo.DocumentVO;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +25,7 @@ import java.util.Map;
  * call for the user to confirm, and confirming costs one click.</p>
  */
 @Component
-public class DocumentRestoreTool implements AgentTool {
+public class DocumentRestoreTool implements AgentTool<DocumentRestoreArgs> {
 
     @Autowired
     private DocumentService documentService;
@@ -31,16 +36,14 @@ public class DocumentRestoreTool implements AgentTool {
                 .desc("将业务文档恢复到指定历史版本。"
                         + "版本号来自 document_version_list，不要猜测。")
                 .requiresApproval()
-                .required("documentId", Param.string("业务文档ID，必填"))
-                .required("versionNumber",
-                        Param.integer("目标版本号，来自 document_version_list").range(1, 100000))
+                .args(DocumentRestoreArgs.class)
                 .build();
     }
 
     @Override
-    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
-        String documentId = ToolArgs.require(params, "documentId");
-        int versionNumber = ToolArgs.intValue(params.get("versionNumber"), 0);
+    public AgentToolResult execute(DocumentRestoreArgs args, AgentState state) {
+        String documentId = args.documentId();
+        int versionNumber = args.versionNumber();
         DocumentVO restored = documentService.restoreVersion(
                 documentId, versionNumber, state.getUserId());
 
@@ -54,4 +57,10 @@ public class DocumentRestoreTool implements AgentTool {
         return AgentToolResult.success("document_restore",
                 "文档已恢复到版本 " + versionNumber, data);
     }
+}
+
+record DocumentRestoreArgs(
+        @JsonPropertyDescription("业务文档ID") @NotBlank String documentId,
+        @JsonPropertyDescription("目标版本号，来自 document_version_list")
+        @NotNull @Min(1) @Max(100000) Integer versionNumber) {
 }

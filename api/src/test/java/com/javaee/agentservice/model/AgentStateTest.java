@@ -39,8 +39,8 @@ class AgentStateTest {
     void aPauseCarriesEveryCallOfTheBatchThatNeededTheUser() {
         AgentState state = running();
         state.pause(List.of(
-                AgentState.Pending.approval("call-1", "delete_text"),
-                AgentState.Pending.approval("call-2", "delete_text")));
+                AgentState.Pending.approval("call-1", "document_delete"),
+                AgentState.Pending.approval("call-2", "document_delete")));
 
         assertThat(state.getPendingInteractions())
                 .extracting(AgentState.Pending::toolCallId)
@@ -114,12 +114,11 @@ class AgentStateTest {
         state.recordToolResult(again, AgentToolResult.error("document_read", "文档不存在"));
         state.recordToolResult(other, AgentToolResult.success("document_read", "ok", Map.of()));
 
-        assertThat(state.failureOf(first).failures()).isEqualTo(2);
-        assertThat(state.failureOf(first).error()).isEqualTo("文档不存在");
-        assertThat(state.failureOf(other)).isNull();
+        assertThat(state.failuresOf(first)).isEqualTo(2);
+        assertThat(state.failuresOf(other)).isZero();
 
         state.recordToolResult(again, AgentToolResult.success("document_read", "ok", Map.of()));
-        assertThat(state.failureOf(first)).isNull();
+        assertThat(state.failuresOf(first)).isZero();
     }
 
     @Test

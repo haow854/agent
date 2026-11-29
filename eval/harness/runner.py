@@ -334,17 +334,17 @@ def selftest_fixture_mcp():
         call({"jsonrpc": "2.0", "method": "notifications/initialized"})
         tools = call({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         names = {tool["name"] for tool in tools["result"]["tools"]}
-        if names != {"brave_web_search", "fetch"}:
+        if names != {"tavily_search", "tavily_extract"}:
             problems.append(f"tools/list 返回 {names}")
         search = call({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                       "params": {"name": "brave_web_search",
-                                  "arguments": {"query": "DocFlow 最新版本", "count": 5}}})
+                       "params": {"name": "tavily_search",
+                                  "arguments": {"query": "DocFlow 最新版本", "max_results": 5}}})
         search_text = search["result"]["content"][0]["text"]
         if "2.8.4" not in search_text:
             problems.append(f"搜索结果没有预埋版本号: {search_text[:120]}")
         fetch = call({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-                      "params": {"name": "fetch",
-                                 "arguments": {"url": "https://example.com/docflow-roadmap"}}})
+                      "params": {"name": "tavily_extract",
+                                 "arguments": {"urls": ["https://example.com/docflow-roadmap"]}}})
         fetch_text = fetch["result"]["content"][0]["text"]
         if "离线编辑" not in fetch_text:
             problems.append(f"抓取结果没有预埋要点: {fetch_text[:120]}")

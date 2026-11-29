@@ -3,6 +3,8 @@ package com.javaee.agentservice.agentloop;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.task.TaskEventStream;
+import com.javaee.agentservice.tool.AgentToolDefinition;
+import com.javaee.agentservice.tool.AgentToolRegistry;
 import com.javaee.common.security.SecurityContexts;
 import com.javaee.agentservice.context.AssistantMessage;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,13 +23,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 
 /**
  * 第 4 步：执行模型这一轮要的工具调用。单次调用的校验、审批和截断在
  * {@link AgentToolGateway}，这里管的是调用怎么跑。
  *
- * <p>模型流式输出时，调用一收完整就交进来开始跑（{@link #submit}），模型还在继续说；
- * 这一轮说完后按模型声明的顺序收回结果（{@link #await}）。</p>
+ * <p>模型流式输出时，调用一收完整就交进来（{@link Batch#submit}），模型还在继续说；
+ * 这一轮说完后按模型声明的顺序收回结果（{@link #await}）。同一轮里只读的调用一起跑；
+ * 写调用按模型给出的顺序一个一个跑，等它前面的调用都跑完才开始，它后面的调用也等它跑完。</p>
  *
  * <p>不写会话记录、不写 checkpoint：结果交回去，由下一步按模型声明的顺序记下。
  * 每个调用跑完就推一个 {@code step_tool}，不等同一轮的其他调用。</p>
@@ -44,6 +48,8 @@ public class ToolExecutor {
     @Autowired
     private AgentToolGateway toolGateway;
     @Autowired
+    private AgentToolRegistry toolRegistry;
+    @Autowired
     private TaskEventStream events;
 
     public ToolExecutor(@Value("${ai.agent.tool-pool-size:8}") int poolSize) {
@@ -54,32 +60,77 @@ public class ToolExecutor {
         });
     }
 
-    /**
-     * 交出一个调用，马上返回。同一轮的调用彼此没有先后，交进来就跑。需要用户审批或回答的
-     * 调用不执行，作为结果交回，由下一步收集。
-     *
-     * @param approved 用户批准过这次调用
-     */
-    public Future<AgentToolResult> submit(AgentState state,
-                                          AssistantMessage.ToolCall call,
-                                          boolean approved) {
-        SecurityContext caller = SecurityContextHolder.getContext();
-        return pool.submit(() -> {
-            AgentToolResult result = SecurityContexts.callAs(caller,
-                    () -> toolGateway.execute(call, state, approved));
-            // 需要用户处理的不算跑完，结束事件里会带上它们
-            if (!result.needsUser()) {
-                publishStep(state, call, result);
-            }
-            return result;
-        });
+    /** 开始一轮：这一轮的调用都从它交出去。 */
+    public Batch batch(AgentState state) {
+        return new Batch(state);
     }
 
-    /** 反复失败的调用不执行，直接给它一个报错的结果：消息链要求每个调用都有回应。 */
+    /**
+     * 一轮的调用，按交进来的顺序排。只读调用只等它前面最近的一个写调用；写调用等它前面的
+     * 调用全部跑完。前面的跑完才接着交给线程池，不占着线程等。只在一个线程里交调用。
+     */
+    public final class Batch {
+
+        private final AgentState state;
+        /** 最近交出去的写调用 */
+        private CompletableFuture<AgentToolResult> lastWrite = CompletableFuture.completedFuture(null);
+        /** 最近的写调用之后交出去的只读调用 */
+        private final List<CompletableFuture<AgentToolResult>> readsSince = new ArrayList<>();
+
+        private Batch(AgentState state) {
+            this.state = state;
+        }
+
+        /**
+         * 交出一个调用，马上返回。需要用户审批或回答的调用不执行，作为结果交回，由下一步收集。
+         *
+         * @param approved 用户批准过这次调用
+         */
+        public Future<AgentToolResult> submit(AssistantMessage.ToolCall call, boolean approved) {
+            SecurityContext caller = SecurityContextHolder.getContext();
+            AgentToolDefinition definition = toolRegistry.get(call.name());
+            boolean readOnly = definition != null && definition.isReadOnly();
+            CompletableFuture<?> after = readOnly
+                    ? lastWrite
+                    : CompletableFuture.allOf(Stream.concat(Stream.of(lastWrite), readsSince.stream())
+                            .toArray(CompletableFuture[]::new));
+            CompletableFuture<AgentToolResult> run =
+                    after.thenApplyAsync(ignored -> run(state, caller, call, approved), pool);
+            if (readOnly) {
+                readsSince.add(run);
+            } else {
+                lastWrite = run;
+                readsSince.clear();
+            }
+            return run;
+        }
+    }
+
+    private AgentToolResult run(AgentState state,
+                                SecurityContext caller,
+                                AssistantMessage.ToolCall call,
+                                boolean approved) {
+        AgentToolResult result;
+        try {
+            result = SecurityContexts.callAs(caller, () -> toolGateway.execute(call, state, approved));
+        } catch (Exception e) {
+            // 跑不出结果也要给这个调用一个回应，排在它后面的调用也照常跑
+            result = AgentToolResult.error(call.name(), e.getMessage());
+        }
+        // 需要用户处理的不算跑完，结束事件里会带上它们
+        if (!result.needsUser()) {
+            publishStep(state, call, result);
+        }
+        return result;
+    }
+
+    /**
+     * 反复失败的调用不执行，直接给它一个报错的结果：消息链要求每个调用都有回应。
+     * 不附错误原文：模型在前几次的结果里看过了；被拦过一次以后，最近一次的"错误"就是这段提示本身。
+     */
     public Future<AgentToolResult> skip(AgentState state, AssistantMessage.ToolCall call) {
-        AgentState.ToolFailure failure = state.failureOf(call);
         AgentToolResult result = AgentToolResult.error(call.name(), "未执行：同样的工具和参数已经连续失败 "
-                + failure.failures() + " 次，最近一次的错误：" + failure.error());
+                + state.failuresOf(call) + " 次，再发结果也一样。不要原样重发，换参数或换工具。");
         publishStep(state, call, result);
         return CompletableFuture.completedFuture(result);
     }
@@ -87,7 +138,7 @@ public class ToolExecutor {
     /**
      * 按模型声明的顺序收回结果，和谁先跑完无关。
      *
-     * @param futures 与 {@code calls} 一一对应，{@link #submit} 交回的
+     * @param futures 与 {@code calls} 一一对应，{@link Batch#submit} 交回的
      * @return 与 {@code calls} 一一对应的结果
      */
     public List<AgentToolResult> await(List<AssistantMessage.ToolCall> calls,
@@ -100,7 +151,8 @@ public class ToolExecutor {
     }
 
     /**
-     * 一批调用一起交出再收回。只有从暂停处续接时用：那时这一批的调用都已经在会话记录里了。
+     * 一批调用一起交出再收回，顺序规则和一轮里的一样。只有从暂停处续接时用：那时这一批的调用
+     * 都已经在会话记录里了。
      *
      * @param approved 用户批准过的调用 id
      * @return 与 {@code calls} 一一对应的结果
@@ -108,9 +160,10 @@ public class ToolExecutor {
     public List<AgentToolResult> execute(AgentState state,
                                          List<AssistantMessage.ToolCall> calls,
                                          Set<String> approved) {
+        Batch batch = batch(state);
         List<Future<AgentToolResult>> futures = new ArrayList<>(calls.size());
         for (AssistantMessage.ToolCall call : calls) {
-            futures.add(submit(state, call, approved.contains(call.id())));
+            futures.add(batch.submit(call, approved.contains(call.id())));
         }
         return await(calls, futures);
     }

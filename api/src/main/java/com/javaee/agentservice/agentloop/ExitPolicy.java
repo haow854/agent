@@ -20,7 +20,7 @@ import java.util.Optional;
 @Component
 public class ExitPolicy {
 
-    @Value("${ai.agent.max-same-call-failures:3}")
+    @Value("${ai.agent.max-same-call-failures}")
     private int maxSameCallFailures;
 
     /**
@@ -39,7 +39,9 @@ public class ExitPolicy {
         if (response.end() == LlmClient.End.INTERRUPTED) {
             return Optional.of(StopReason.MODEL_STREAM_INTERRUPTED);
         }
-        if (response.message().toolCalls().stream().anyMatch(call -> refuses(state, call))) {
+        // 被拦下过一次（拦下的那次也记一次失败），还原样再发：提示没用，结束
+        if (response.message().toolCalls().stream()
+                .anyMatch(call -> state.failuresOf(call) > maxSameCallFailures)) {
             return Optional.of(StopReason.REPEATED_TOOL_FAILURE);
         }
         if (response.message().hasToolCalls()) {
@@ -54,10 +56,10 @@ public class ExitPolicy {
 
     /**
      * 每个调用交出去执行之前的判断：调用一收完整就开始执行，等模型说完再看就拦不住了。
-     * 同一个工具、同样的参数已经连续失败到上限，再跑也是一样，不执行，这一轮跑完就停。
+     * 同一个工具、同样的参数已经连续失败到上限，再跑也是一样，不执行，结果里提示换方法，
+     * 运行继续；被拦下过还原样再发，这一轮跑完就停（{@link #check}）。
      */
     public boolean refuses(AgentState state, AssistantMessage.ToolCall call) {
-        AgentState.ToolFailure failure = state.failureOf(call);
-        return failure != null && failure.failures() >= maxSameCallFailures;
+        return state.failuresOf(call) >= maxSameCallFailures;
     }
 }

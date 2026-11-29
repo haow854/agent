@@ -1,10 +1,12 @@
 package com.javaee.agentservice.tool;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.documentservice.dto.DocumentCreateDTO;
 import com.javaee.documentservice.service.DocumentService;
 import com.javaee.documentservice.vo.DocumentVO;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -18,7 +20,7 @@ import java.util.Map;
  * 改得动，版本和协同编辑照常。</p>
  */
 @Component
-public class DocumentCreateTool implements AgentTool {
+public class DocumentCreateTool implements AgentTool<DocumentCreateArgs> {
 
     @Autowired
     private DocumentService documentService;
@@ -29,19 +31,16 @@ public class DocumentCreateTool implements AgentTool {
                 .desc("新建一篇业务文档并写入正文，返回 documentId。"
                         + "要把生成的内容留下来就用它，之后可以用 document_read 读、"
                         + "replace_text 改。改已有文档不要用这个，那会多出一篇。")
-                .required("title", Param.string("文档标题，必填"))
-                .required("content", Param.string("文档正文，markdown，必填"))
-                .optional("category", Param.string("分类").def("default"))
+                .args(DocumentCreateArgs.class)
                 .build();
     }
 
     @Override
-    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
+    public AgentToolResult execute(DocumentCreateArgs args, AgentState state) {
         DocumentCreateDTO dto = new DocumentCreateDTO();
-        dto.setTitle(normalizeTitle(ToolArgs.require(params, "title")));
-        dto.setContent(ToolArgs.require(params, "content"));
-        dto.setCategory(ToolArgs.valueOrDefault(
-                ToolArgs.asString(params.get("category")), "default"));
+        dto.setTitle(normalizeTitle(args.title()));
+        dto.setContent(args.content());
+        dto.setCategory(args.category());
 
         DocumentVO created = documentService.create(dto, state.getUserId());
         return result(created.getId(), dto.getTitle(), dto.getContent().length());
@@ -61,5 +60,17 @@ public class DocumentCreateTool implements AgentTool {
     private String normalizeTitle(String title) {
         String normalized = title.replaceAll("[\\r\\n\\t]", " ").trim();
         return normalized.isBlank() ? "未命名文档" : normalized;
+    }
+}
+
+record DocumentCreateArgs(
+        @JsonPropertyDescription("文档标题") @NotBlank String title,
+        @JsonPropertyDescription("文档正文，markdown") @NotBlank String content,
+        @JsonPropertyDescription("分类，默认 default") String category) {
+
+    DocumentCreateArgs {
+        if (category == null || category.isBlank()) {
+            category = "default";
+        }
     }
 }

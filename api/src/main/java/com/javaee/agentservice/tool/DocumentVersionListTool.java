@@ -1,9 +1,11 @@
 package com.javaee.agentservice.tool;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.documentservice.entity.DocumentVersion;
 import com.javaee.documentservice.service.DocumentService;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +21,7 @@ import java.util.Map;
  * editing, and that is what restoring one has to put back.</p>
  */
 @Component
-public class DocumentVersionListTool implements AgentTool {
+public class DocumentVersionListTool implements AgentTool<DocumentVersionListArgs> {
 
     @Autowired
     private DocumentService documentService;
@@ -29,7 +31,8 @@ public class DocumentVersionListTool implements AgentTool {
         return AgentToolDefinition.tool("document_version_list")
                 .desc("列出业务文档的历史版本，返回版本号、修改说明和摘要，不返回正文。"
                         + "用于在恢复某一版之前确定版本号。")
-                .required("documentId", Param.string("业务文档ID，必填"))
+                .args(DocumentVersionListArgs.class)
+                .readOnly()
                 .build();
     }
 
@@ -43,8 +46,8 @@ public class DocumentVersionListTool implements AgentTool {
      * them apart, and reading it costs no trip to the object store.</p>
      */
     @Override
-    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
-        String documentId = ToolArgs.require(params, "documentId");
+    public AgentToolResult execute(DocumentVersionListArgs args, AgentState state) {
+        String documentId = args.documentId();
         List<DocumentVersion> versions =
                 documentService.getVersions(documentId, state.getUserId());
 
@@ -69,4 +72,8 @@ public class DocumentVersionListTool implements AgentTool {
         described.put("summary", version.getSummary());
         return described;
     }
+}
+
+record DocumentVersionListArgs(
+        @JsonPropertyDescription("业务文档ID") @NotBlank String documentId) {
 }

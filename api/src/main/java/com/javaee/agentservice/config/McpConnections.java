@@ -2,7 +2,6 @@ package com.javaee.agentservice.config;
 
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
-import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.client.transport.StdioClientTransport;
@@ -15,14 +14,15 @@ import org.springframework.stereotype.Component;
 import java.net.URI;
 import java.time.Duration;
 
+/**
+ * 联网搜索和网页读取用的 MCP 连接：线上是 Tavily 的远程 MCP，评测时换成本地 stdio 启动的
+ * fixture（eval/fixture_mcp），它提供同名的 tavily_search 和 tavily_extract。
+ */
 @Component
 public class McpConnections {
 
     @Value("${ai.mcp.search.streamable-url:}")
     private String searchStreamableUrl;
-
-    @Value("${ai.mcp.search.url:}")
-    private String searchUrl;
 
     @Value("${ai.mcp.search.command:}")
     private String searchCommand;
@@ -44,24 +44,17 @@ public class McpConnections {
 
     private McpClientTransport searchTransport() {
         if (!isBlank(searchStreamableUrl)) {
-            String[] parts = splitUrl(searchStreamableUrl, "/mcp");
+            String[] parts = splitUrl(searchStreamableUrl);
             return HttpClientStreamableHttpTransport.builder(parts[0])
                     .endpoint(parts[1])
-                    .build();
-        }
-        if (!isBlank(searchUrl)) {
-            String[] parts = splitUrl(searchUrl, "/sse");
-            return HttpClientSseClientTransport.builder(parts[0])
-                    .sseEndpoint(parts[1])
                     .build();
         }
         if (!isBlank(searchCommand)) {
             return stdio(searchCommand, searchArgs);
         }
         throw new IllegalStateException(
-                "联网搜索和网页读取未接入：配置 ai.mcp.search.streamable-url（远程 Streamable HTTP）、"
-                        + "ai.mcp.search.url（远程 SSE）"
-                        + "或 ai.mcp.search.command（本地 stdio，示例见 application.yml）");
+                "联网搜索和网页读取未接入：配置 ai.mcp.search.streamable-url（Tavily 远程 MCP），"
+                        + "评测时配置 ai.mcp.search.command（本地 stdio 启动 fixture，示例见 application.yml）");
     }
 
     private StdioClientTransport stdio(String command, String args) {
@@ -76,11 +69,11 @@ public class McpConnections {
         return value == null || value.isBlank();
     }
 
-    static String[] splitUrl(String url, String defaultEndpoint) {
+    static String[] splitUrl(String url) {
         URI uri = URI.create(url.trim());
         String base = uri.getScheme() + "://" + uri.getRawAuthority();
         String endpoint = uri.getRawPath() == null || uri.getRawPath().isBlank()
-                ? defaultEndpoint
+                ? "/mcp"
                 : uri.getRawPath();
         if (uri.getRawQuery() != null) {
             endpoint = endpoint + "?" + uri.getRawQuery();

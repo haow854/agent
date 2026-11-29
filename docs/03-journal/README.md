@@ -8,6 +8,11 @@
 
 <!-- 新日志加在最上面 -->
 
+- [2026-11-28 · 重复失败先拦下提示，再结束](2026-11-28-repeated-failure-guide.md)
+- [2026-11-28 · 删除文字并进 replace_text；结果和读取上限调小](2026-11-28-replace-covers-delete.md)
+- [2026-11-28 · 工具调用读并行、写排队](2026-11-28-tool-ordering.md)
+- [2026-11-28 · 工具参数写成 record](2026-11-28-tool-args-record.md)
+- [2026-11-28 · 工具系统整理：结果状态、只接 Tavily、子 Agent 只按轮数限](2026-11-28-tool-system.md)
 - [2026-11-28 · 文本替换的原文可以跨块](2026-11-28-cross-block-edit.md)
 - [2026-11-27 · agentservice 整理；系统提示词分六段](2026-11-27-prompt-sections.md)
 - [2026-11-27 · 同样的调用反复失败就停](2026-11-27-repeated-tool-failure.md)

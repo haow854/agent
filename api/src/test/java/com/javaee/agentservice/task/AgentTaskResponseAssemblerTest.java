@@ -63,13 +63,13 @@ class AgentTaskResponseAssemblerTest {
     @Test
     void exposesAPendingApproval() {
         AgentState state = running();
-        state.pause(List.of(AgentState.Pending.approval("call-1", "delete_text")));
+        state.pause(List.of(AgentState.Pending.approval("call-1", "document_delete")));
 
         AgentTaskResponse response = assembler.toResponse(checkpoint(state));
 
         assertThat(response.getPending()).singleElement().satisfies(pending -> {
             assertThat(pending.kind()).isEqualTo("APPROVAL");
-            assertThat(pending.toolName()).isEqualTo("delete_text");
+            assertThat(pending.toolName()).isEqualTo("document_delete");
         });
     }
 

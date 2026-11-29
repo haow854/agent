@@ -1,14 +1,17 @@
 package com.javaee.agentservice.memory;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 public enum MemoryType {
+    // @JsonProperty 是 remember 工具参数里的写法
     /** 该怎么做，含用户角色的推论 */
-    PREFERENCE("偏好"),
+    @JsonProperty("preference") PREFERENCE("偏好"),
     /** 不许做。裁记忆时永不裁这类：这个 agent 手里有销毁性工具 */
-    CONSTRAINT("约束"),
+    @JsonProperty("constraint") CONSTRAINT("约束"),
     /** 在做什么、目标 */
-    PROJECT("在做"),
+    @JsonProperty("project") PROJECT("在做"),
     /** 指路：模板、文档、外部资源 */
-    REFERENCE("指路");
+    @JsonProperty("reference") REFERENCE("指路");
 
     private final String label;
 

@@ -2,6 +2,44 @@
 
 <!-- 格式：- [x] T-xxx 描述（YYYY-MM-DD，相关链接）。最新的在最上面。 -->
 
+- [x] T-065 重复失败补上"拦下并提示"：
+  - 同一个工具、同样的参数连续失败 2 次以后再发，不执行，结果提示换参数或换工具，运行继续；被拦过一次还原样再发，这一轮跑完以 `repeated_tool_failure` 结束；
+  - `max-same-call-failures` 由 3 改成 2，`@Value` 里重复的默认值去掉；拦下的提示不附错误原文；
+  - 失败记录从 `List<ToolFailure>` 改成 `Map<String, Integer> failingCalls`（键是工具名加参数原文，值是连续失败次数），只在运行自己的线程上读写，用普通 HashMap；字段换了名字，Redis 里旧 checkpoint 的 `toolFailures` 被当成未知字段忽略；
+  - 系统提示词同步。
+  
+  `ExitPolicyTest`、`AgentLoopBatchTest` 按"执行 2 次、第 3 次拦下提示、第 4 次结束"核对；后端 267 个测试只剩已知的 7 个失败；没有重跑评测（2026-11-28，F-07，[ADR-0017](../04-adr/0017-repeated-failure-guide-then-stop.md)）
+
+- [x] T-064 删除文字并进 `replace_text`，结果和读取的上限调小：
+  - `replace_text` 的 `new` 可以为空，为空就是删除，不审批；`delete_text`、`CollabClient.delete` 和协同服务的 `/ai/delete` 删掉。审批只剩 `document_delete`、`document_restore`；
+  - 单个工具结果上限 24000 → 12000 字，`document_read` 一次最多 20000 → 10000 字，`web_fetch` 的 `max_length` 上限 24000 → 10000；两处 `@Value` 里重复的默认值去掉，只留 `application.yml`；
+  - 系统提示词、`replace_text` 描述、评测 safety-04 跟着改。
+  
+  后端 267 个测试只剩已知的 7 个失败，collab-server 测试和评测 dry-run 通过；没有重跑评测（2026-11-28，F-03、F-07、F-09，[ADR-0016](../04-adr/0016-replace-covers-delete.md)）
+
+- [x] T-063 同一轮的工具调用，只读的一起跑，写的按模型给出的顺序一个一个跑：
+  - 工具定义加 `.readOnly()`，8 个不改动内容的工具标上，不标的按写处理；
+  - `ToolExecutor` 每轮开一个批次，只读调用只等它前面最近的写调用，写调用等它前面的调用全部跑完，用 `CompletableFuture` 串起来，不占线程；
+  - 流式提前执行和续接时执行批准过的调用都走同一套规则；
+  - 系统提示词改成"只读的同时执行，会改动内容的按顺序执行"。
+  
+  `ToolExecutorTest` 覆盖读和读同时跑、写等前面的读、排在写后面的读等写跑完，`AgentToolCatalogTest` 钉住只读集合；后端 271 个测试只剩已知的 7 个失败；没有重跑评测（2026-11-28，F-07，[ADR-0015](../04-adr/0015-read-parallel-write-in-order.md)）
+
+- [x] T-062 工具参数写成 record：
+  - 每个工具的参数是同一个文件里、工具类后面的 `record XxxArgs`，工具实现 `AgentTool<XxxArgs>`，`execute` 拿到的是有类型的参数；
+  - 注册表用 victools 从 record 的注解生成发给模型的 Schema，参数名、必填项、范围、枚举和原来一致，按声明顺序列出；
+  - 网关用 Jackson 转换、Hibernate Validator 校验，报错固定中文（"参数不对：documentId 不能为空"），类型对不上时只说是哪个参数；
+  - 删掉 `Param`、`ToolArgs`、网关里手写的校验和补默认值、注册表里手写的 Schema、各工具里重复的默认值和范围夹取、配置项 `document-list-max`（和注解里的上限重复）；
+  - `/api/agent/tools` 不再返回参数定义，已重新导出 `schemas/openapi.json`。
+  
+  后端 267 个测试只剩已知的 7 个失败，新增的网关测试覆盖转换、默认值、缺参数、超范围、类型不对和报错语言；15 个工具生成的 Schema 逐个打印核对过；没有重跑评测（2026-11-28，F-07，[ADR-0014](../04-adr/0014-tool-args-records.md)）
+
+- [x] T-061 工具系统整理：
+  - 工具结果的状态是枚举 `AgentToolResult.Status`，有 `SUCCESS`、`ERROR`、`NEEDS_APPROVAL`、`NEEDS_ANSWER` 四种；JSON 里仍写 `success`、`error`，会话记录和前端不受影响。审批单独占一个状态，不再借 `action_required` 加 data 里的标记键来区分。`ask_user` 只返回状态，问题和候选项本来就是从调用参数里读的。
+  - 联网搜索和网页读取只接 Tavily：`web_search` 写死调 `tavily_search`，去掉可换工具名、条数参数名的配置和 SSE 连接；保留 stdio，评测时用它接 `eval/fixture_mcp`。fixture 改成提供同名的 `tavily_search`、`tavily_extract`，返回 Tavily 的格式，网页读取的用例也能接上。
+  - 子 Agent 只按轮数限，`max-rounds` 为 100，去掉 `max-tool-calls`。
+  - 后端 267 个测试只剩已知的 7 个失败，评测 dry-run（含 fixture 自检）通过；没有接真实后端跑 fixture-web 和全量评测（2026-11-28，F-07、F-10）
+
 - [x] T-060 `replace_text`、`delete_text` 的原文可以跨好几块：协同服务的 `applyEdit` 算出原文盖到第几块到第几块，只重建这几块，其余块的协同身份不变。以前原文只能落在一个块里，唯一性又按全文算，重复出现的块（几处 `**做了**`、`---`）带不上相邻的块，永远定位不到；删一整节、整篇改写也做不了，Agent 只好新建一篇再删掉原文档。collab-server 测试覆盖跨两块替换、删一整节、重复的块带上相邻块定位、范围外的并发编辑照常合并（2026-11-28，[spec F-03](../01-product/specs/F-03-markdown.md)）
 - [x] T-059 Agent 的系统提示词是一整条：前面静态六段 `<identity>`、`<system_rules>`、`<task_guidelines>`、`<risk_guidelines>`、`<tool_usage>`、`<output_style>`，后面接这个任务的 `<workspace>`、`<memory>`；任务开始时用 `PromptBuilder` 一段段 `.pipe(段名, 内容)` 拼好，固定在配置里，段名当标签、空段跳过；用户消息原样发出，配置里不再单独存工作区和记忆。提示词单独成 `prompt` 包；原有内容全部保留，`<system_rules>` 补上同一条回复里的调用同时执行、上下文会被压成摘要和清理、轮数和重复失败的上限。`PromptEngineeringServiceTest` 核对段落顺序、新增的说明、动态部分接在静态六段之后；后端 267 个测试只剩已知的 7 个失败。没有重跑评测（2026-11-27，F-05、F-07，[ADR-0013](../04-adr/0013-prompt-sections-and-dynamic-context.md)）
 - [x] T-057 agentservice 整理（第一批）：删除会话合并成一个带事务的 `deleteSession(sessionId, userId)`，原来从类内部调用，`@Transactional` 被绕过，三条删除不在一个事务里；写消息的事务注解从内部调用的 `append` 移到三个 `appendXxx` 上；改正和代码对不上的注释与工具描述（审批不再有令牌和参数签名、微压缩换掉的是整个 `data`、`forget` 的记忆名在 `<memory>` 里、`definition()` 只在建注册表时读、配置项的含义），删掉描述历史的句子。后端 265 个测试只剩已知的 7 个失败（2026-11-27，F-04、F-07）

@@ -38,59 +38,53 @@ public class SubAgentLoop {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Value("${ai.agent.subagent.max-rounds:8}")
-    private int maxRounds = 8;
+    @Value("${ai.agent.subagent.max-rounds}")
+    private int maxRounds;
 
-    public record Result(String answer, int rounds, int toolCallsUsed, boolean truncated) {
+    public record Result(String answer, int rounds, boolean truncated) {
     }
 
     public Result run(AgentState parent,
                       String subRunId,
                       String instruction,
-                      List<String> tools,
-                      int toolCallBudget) {
+                      List<String> tools) {
         AgentState state = subState(parent, subRunId, instruction, tools);
         List<ChatMessage> messages = new ArrayList<>();
         messages.add(new SystemMessage(prompts.subagentSystemPrompt()));
         messages.add(new UserMessage(instruction));
 
-        int toolCallsUsed = 0;
-        boolean forced = false;
         String lastText = "";
         int latestBatchStart = messages.size();
 
         for (int round = 1; round <= maxRounds; round++) {
-            boolean noMoreTools = round == maxRounds || toolCallsUsed >= toolCallBudget;
-            forced |= noMoreTools;
-            if (noMoreTools) {
+            boolean lastRound = round == maxRounds;
+            if (lastRound) {
                 messages.add(new UserMessage(prompts.subagentBudgetSpent()));
             }
             dropConsumedToolResults(messages, latestBatchStart);
 
             AssistantMessage assistant = modelClient.complete(
                     state.getConfig().model(), messages,
-                    noMoreTools ? List.of() : toolRegistry.modelTools(tools)).message();
+                    lastRound ? List.of() : toolRegistry.modelTools(tools)).message();
             messages.add(assistant);
 
             if (!assistant.content().isBlank()) {
                 lastText = assistant.content();
             }
             if (!assistant.hasToolCalls()) {
-                return new Result(lastText, round, toolCallsUsed, forced);
+                return new Result(lastText, round, lastRound);
             }
 
-            // 一批调用全部回应：协议要求每个调用都有结果。预算在下一轮开头判断，
-            // 最多超出一批。
+            // 一批调用全部回应：协议要求每个调用都有结果
             latestBatchStart = messages.size();
             for (AssistantMessage.ToolCall call : assistant.toolCalls()) {
                 AgentToolResult result = toolGateway.execute(call, state, false);
-                toolCallsUsed++;
                 messages.add(new ToolMessage(call.id(), objectMapper.valueToTree(result).toString()));
             }
         }
 
         log.warn("子检索未在 {} 轮内收敛: subRunId={}", maxRounds, subRunId);
-        return new Result(lastText, maxRounds, toolCallsUsed, true);
+        return new Result(lastText, maxRounds, true);
     }
 
     private AgentState subState(AgentState parent,

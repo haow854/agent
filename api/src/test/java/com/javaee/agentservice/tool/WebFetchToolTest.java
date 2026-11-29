@@ -31,15 +31,15 @@ class WebFetchToolTest {
         when(connections.search()).thenReturn(client);
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     void declaresUrlAndPagingParamsAndCarriesNoRisk() {
-        AgentToolDefinition definition = tool.definition();
+        Map<String, Object> schema = new AgentToolRegistry(List.of(tool)).modelTools().get(0).parameters();
 
-        assertThat(definition.getName()).isEqualTo("web_fetch");
-        assertThat(definition.getParameterSchema())
+        assertThat((Map<String, Object>) schema.get("properties"))
                 .containsOnlyKeys("url", "max_length", "start_index");
-        assertThat(definition.getParameterSchema().get("url").isRequired()).isTrue();
-        assertThat(definition.isRequiresApproval()).isFalse();
+        assertThat(schema).containsEntry("required", List.of("url"));
+        assertThat(tool.definition().isRequiresApproval()).isFalse();
     }
 
     /** 网页交给 Tavily 下载，本机不发请求。 */
@@ -47,7 +47,7 @@ class WebFetchToolTest {
     void asksTavilyToExtractThePage() {
         when(client.callTool(any())).thenReturn(result(page("# 正文"), false));
 
-        fetch(Map.of("url", "https://example.com/post"));
+        fetch(new WebFetchArgs("https://example.com/post", null, null));
 
         ArgumentCaptor<McpSchema.CallToolRequest> request =
                 ArgumentCaptor.forClass(McpSchema.CallToolRequest.class);
@@ -60,8 +60,8 @@ class WebFetchToolTest {
     void returnsThePageInPieces() {
         when(client.callTool(any())).thenReturn(result(page("0123456789abcdefghij"), false));
 
-        Map<String, Object> first = fetch(Map.of("url", "https://example.com/post", "max_length", 8)).getData();
-        Map<String, Object> last = fetch(Map.of("url", "https://example.com/post", "max_length", 8, "start_index", 16)).getData();
+        Map<String, Object> first = fetch(new WebFetchArgs("https://example.com/post", 8, null)).getData();
+        Map<String, Object> last = fetch(new WebFetchArgs("https://example.com/post", 8, 16)).getData();
 
         assertThat(first)
                 .containsEntry("title", "示例")
@@ -79,9 +79,9 @@ class WebFetchToolTest {
         for (String body : List.of(failed, rejected)) {
             when(client.callTool(any())).thenReturn(result(body, false));
 
-            AgentToolResult result = fetch(Map.of("url", "https://example.com/x"));
+            AgentToolResult result = fetch(new WebFetchArgs("https://example.com/x", null, null));
 
-            assertThat(result.getStatus()).as(body).isEqualTo("error");
+            assertThat(result.getStatus()).as(body).isEqualTo(AgentToolResult.Status.ERROR);
             assertThat(result.getMessage()).as(body).contains(body);
         }
     }
@@ -89,10 +89,12 @@ class WebFetchToolTest {
     @Test
     void reportsAnMcpFailureOrAMissingConnectionAsAnError() {
         when(client.callTool(any())).thenReturn(result("rate limited", true));
-        assertThat(fetch(Map.of("url", "https://example.com/x")).getMessage()).contains("rate limited");
+        assertThat(fetch(new WebFetchArgs("https://example.com/x", null, null)).getMessage())
+                .contains("rate limited");
 
         when(connections.search()).thenThrow(new IllegalStateException("联网搜索和网页读取未接入"));
-        assertThat(fetch(Map.of("url", "https://example.com/x")).getMessage()).contains("未接入");
+        assertThat(fetch(new WebFetchArgs("https://example.com/x", null, null)).getMessage())
+                .contains("未接入");
     }
 
     private String page(String content) {
@@ -104,8 +106,8 @@ class WebFetchToolTest {
         return new McpSchema.CallToolResult(List.of(new McpSchema.TextContent(text)), error);
     }
 
-    private AgentToolResult fetch(Map<String, Object> params) {
-        return tool.execute(params, state());
+    private AgentToolResult fetch(WebFetchArgs args) {
+        return tool.execute(args, state());
     }
 
     private AgentState state() {

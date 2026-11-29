@@ -9,19 +9,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TextAnalyzeToolTest {
@@ -43,34 +36,23 @@ class TextAnalyzeToolTest {
         counts.setLines(1);
         when(documentService.getStats(eq("doc-1"), eq(7L))).thenReturn(counts);
 
-        AgentToolResult result = tool.execute(Map.of("documentId", "doc-1"), state());
+        AgentToolResult result = tool.execute(new TextAnalyzeArgs("doc-1"), state());
 
-        assertThat(result.getStatus()).isEqualTo("success");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
         assertThat(result.getToolName()).isEqualTo("text_analyze");
         assertThat(result.getData())
                 .containsEntry("totalCharacters", 5)
                 .containsEntry("lines", 1);
     }
 
-    @Test
-    void refusesACallWithoutDocumentId() {
-        assertThatThrownBy(() -> tool.execute(new HashMap<>(), state()))
-                .isInstanceOf(IllegalArgumentException.class);
-        verify(documentService, never()).getStats(anyString(), anyLong());
-    }
-
+    @SuppressWarnings("unchecked")
     @Test
     void declaresDocumentIdAsItsOnlyParameterAndCarriesNoRisk() {
-        AgentToolDefinition definition = tool.definition();
+        Map<String, Object> schema = new AgentToolRegistry(List.of(tool)).modelTools().get(0).parameters();
 
-        assertThat(definition.getName()).isEqualTo("text_analyze");
-        assertThat(definition.getParameterSchema()).containsOnlyKeys("documentId");
-
-        Param documentId = definition.getParameterSchema().get("documentId");
-        assertThat(documentId.getType()).isEqualTo("string");
-        assertThat(documentId.isRequired()).isTrue();
-
-        assertThat(definition.isRequiresApproval()).isFalse();
+        assertThat((Map<String, Object>) schema.get("properties")).containsOnlyKeys("documentId");
+        assertThat(schema).containsEntry("required", List.of("documentId"));
+        assertThat(tool.definition().isRequiresApproval()).isFalse();
     }
 
     private AgentState state() {

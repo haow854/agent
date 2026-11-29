@@ -52,7 +52,7 @@ F-03 富文本编辑器包括两部分：Markdown 内容的显示与编辑、多
 - **依赖版本**：web 和 collab-server 的 `@tiptap/*` 统一用 3.33.x，加上 `@tiptap/markdown`（底层是 marked）、`@tiptap/extension-table`、`@tiptap/extension-list`。3.28.0 的 `@tiptap/markdown` 在没有编辑器实例的服务端环境里解析标题会报错，3.33.1 正常
 - **写法**：按 `@tiptap/markdown` 的默认规则（ADR-0004）。列表用 `-`、加粗用 `**`、斜体用 `*`，表格按列宽补齐空格；正文里的 `\ ` * _ [ ] ~` 加反斜杠，`& < >` 写成 HTML 实体。Agent 读到的、MinIO 里存的都是这种写法
 - **Agent 读取**（`/ai/read`）：按顶层节点分块编号，一张表格、一个完整的列表各算一块
-- **Agent 替换和删除**（`/ai/replace`、`/ai/delete`）：
+- **Agent 替换和删除**（`/ai/replace`，替换成空串就是删除）：
   - 原文可以跨好几块，只重建它盖到的那几个顶层块，其余块的协同身份不变，并发编辑照常合并；重复出现的块带上相邻的块来定位
   - 原文按读到的写法逐字查找，包括转义符
   - 替换后的文本按 CommonMark 解析，不成对的标记当作普通文字保留，内容不会丢，所以不做额外校验

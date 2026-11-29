@@ -48,7 +48,7 @@ public class CollabClient {
         // 启动时说一次，不然这事只能靠猜。
         if (secret == null || secret.isBlank()) {
             log.warn("ai.collab.secret 为空，协同服务将拒绝全部 /ai/* 调用，"
-                    + "document_read / replace_text / delete_text 均不可用。"
+                    + "document_read / replace_text 均不可用。"
                     + "本地它来自 .env 的 COLLAB_AI_SECRET，而 .env 按进程工作目录查找。");
         }
     }
@@ -61,10 +61,6 @@ public class CollabClient {
     public Map<String, Object> replace(String documentId, Long userId, String oldText, String newText) {
         return call("/ai/replace", userId,
                 Map.of("documentId", documentId, "old", oldText, "new", newText));
-    }
-
-    public Map<String, Object> delete(String documentId, Long userId, String oldText) {
-        return call("/ai/delete", userId, Map.of("documentId", documentId, "old", oldText));
     }
 
     /**

@@ -21,7 +21,7 @@ public class ToolController {
     private AgentToolRegistry toolRegistry;
 
     @GetMapping
-    @Operation(summary = "列出全部工具", description = "名称、说明和参数定义")
+    @Operation(summary = "列出全部工具", description = "名称、说明和是否需要审批")
     public Result<List<AgentToolDefinition>> list() {
         return Result.success(toolRegistry.list());
     }

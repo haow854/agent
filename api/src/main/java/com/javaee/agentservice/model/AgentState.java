@@ -6,7 +6,9 @@ import com.javaee.agentservice.context.TokenUsage;
 import lombok.Getter;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The working state of one Agent run.
@@ -52,8 +54,12 @@ public class AgentState {
     private List<Pending> pendingInteractions = new ArrayList<>();
     private String lastError;
 
-    /** 正在失败的调用，一个调用一条。同一个调用成功一次就删掉，所以不随运行变长。 */
-    private List<ToolFailure> toolFailures = new ArrayList<>();
+    /**
+     * 正在失败的调用：键是工具名加参数原文（同一个工具、同样的参数算同一个调用，调用 id 每次都不同，不看它），
+     * 值是连续失败的次数，被拦下不执行的那次也算。成功一次就删掉，所以不随运行变长。
+     * 只在运行自己的线程上读写。
+     */
+    private Map<String, Integer> failingCalls = new HashMap<>();
 
     private long startedAt;
     private Long cancelledAt;
@@ -166,17 +172,21 @@ public class AgentState {
 
     /** 记下一个调用的结果：失败就给这个调用记一次，成功就删掉它的记录。 */
     public void recordToolResult(AssistantMessage.ToolCall call, AgentToolResult result) {
-        ToolFailure previous = failureOf(call);
-        toolFailures.removeIf(failure -> failure.isFor(call));
         if (result.failed()) {
-            int failures = previous == null ? 1 : previous.failures() + 1;
-            toolFailures.add(new ToolFailure(call.name(), call.arguments(), result.getMessage(), failures));
+            failingCalls.merge(callKey(call), 1, Integer::sum);
+        } else {
+            failingCalls.remove(callKey(call));
         }
     }
 
-    /** 这个调用的错误记录，没在失败就是 null。 */
-    public ToolFailure failureOf(AssistantMessage.ToolCall call) {
-        return toolFailures.stream().filter(failure -> failure.isFor(call)).findFirst().orElse(null);
+    /** 这个调用连续失败了几次，没在失败就是 0。 */
+    public int failuresOf(AssistantMessage.ToolCall call) {
+        return failingCalls.getOrDefault(callKey(call), 0);
+    }
+
+    /** 工具名按函数名的写法不带空格，用空格隔开参数不会撞键。 */
+    private static String callKey(AssistantMessage.ToolCall call) {
+        return call.name() + " " + call.arguments();
     }
 
     /** Adds a reference to something the run produced. */
@@ -218,7 +228,7 @@ public class AgentState {
         copy.artifacts = new ArrayList<>(artifacts);
         copy.pendingInteractions = new ArrayList<>(pendingInteractions);
         copy.lastError = lastError;
-        copy.toolFailures = new ArrayList<>(toolFailures);
+        copy.failingCalls = new HashMap<>(failingCalls);
         copy.startedAt = startedAt;
         copy.cancelledAt = cancelledAt;
         copy.runKey = runKey;
@@ -326,20 +336,6 @@ public class AgentState {
 
         public boolean exhausted(RunConfig config) {
             return iterationsUsed >= config.maxIterations();
-        }
-    }
-
-    /**
-     * 一个调用的错误记录。同一个工具、同样的参数算同一个调用，调用 id 每次都不同，不看它。
-     *
-     * @param tool      工具名
-     * @param arguments 参数原文
-     * @param error     最近一次的错误信息
-     * @param failures  连续失败了几次
-     */
-    public record ToolFailure(String tool, String arguments, String error, int failures) {
-        boolean isFor(AssistantMessage.ToolCall call) {
-            return tool.equals(call.name()) && arguments.equals(call.arguments());
         }
     }
 

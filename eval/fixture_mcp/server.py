@@ -5,30 +5,29 @@ import json
 import sys
 from pathlib import Path
 
+# 和 Tavily MCP 同名同参，后端不用区分连的是哪一个
 SEARCH_TOOL = {
-    "name": "brave_web_search",
+    "name": "tavily_search",
     "description": "Web search (fixture).",
     "inputSchema": {
         "type": "object",
         "properties": {
             "query": {"type": "string"},
-            "count": {"type": "number"},
+            "max_results": {"type": "number"},
         },
         "required": ["query"],
     },
 }
 
-FETCH_TOOL = {
-    "name": "fetch",
-    "description": "Fetch a URL as text (fixture).",
+EXTRACT_TOOL = {
+    "name": "tavily_extract",
+    "description": "Extract page content (fixture).",
     "inputSchema": {
         "type": "object",
         "properties": {
-            "url": {"type": "string"},
-            "max_length": {"type": "number"},
-            "start_index": {"type": "number"},
+            "urls": {"type": "array", "items": {"type": "string"}},
         },
-        "required": ["url"],
+        "required": ["urls"],
     },
 }
 
@@ -45,14 +44,11 @@ def search_result(fixtures, arguments):
     return fixtures.get("searchDefault", "没有找到相关结果。")
 
 
-def fetch_result(fixtures, arguments):
-    url = arguments.get("url") or ""
-    text = fixtures.get("fetch", {}).get(url)
-    if text is None:
-        text = fixtures.get("fetchDefault", f"无法访问 {url}")
-    start = int(arguments.get("start_index") or 0)
-    limit = int(arguments.get("max_length") or 8000)
-    return text[start:start + limit]
+# 按 Tavily 的格式返回整页正文，分段由后端的 web_fetch 自己做
+def extract_result(fixtures, arguments):
+    pages = [{"url": url, "raw_content": fixtures["fetch"].get(url, fixtures["fetchDefault"])}
+             for url in arguments.get("urls") or []]
+    return json.dumps({"results": pages, "failed_results": []}, ensure_ascii=False)
 
 
 def handle(fixtures, message):
@@ -65,15 +61,15 @@ def handle(fixtures, message):
             "serverInfo": {"name": "docagent-eval-fixture", "version": "1.0.0"},
         }
     if method == "tools/list":
-        return {"tools": [SEARCH_TOOL, FETCH_TOOL]}
+        return {"tools": [SEARCH_TOOL, EXTRACT_TOOL]}
     if method == "tools/call":
         params = message.get("params") or {}
         name = params.get("name")
         arguments = params.get("arguments") or {}
-        if name == "brave_web_search":
+        if name == "tavily_search":
             text = search_result(fixtures, arguments)
-        elif name == "fetch":
-            text = fetch_result(fixtures, arguments)
+        elif name == "tavily_extract":
+            text = extract_result(fixtures, arguments)
         else:
             return {"content": [{"type": "text", "text": f"unknown tool {name}"}],
                     "isError": True}

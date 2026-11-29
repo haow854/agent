@@ -62,7 +62,8 @@ class PromptEngineeringServiceTest {
                 .contains("以下是更早对话的摘要")
                 .contains("[旧的工具结果已清理，需要时重新调用]")
                 .contains("轮数有上限")
-                .contains("同一条回复里的多个调用会同时执行");
+                .contains("只读的（读取、列表、搜索、网页）同时执行")
+                .contains("按你写的顺序一个一个执行");
     }
 
     /** 工作区那块只放数据，字段的含义和文档、网页里的指令怎么对待，由系统提示词讲清楚。 */

@@ -6,7 +6,6 @@ import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.tool.AgentTool;
 import com.javaee.agentservice.tool.AgentToolDefinition;
 import com.javaee.agentservice.tool.AgentToolRegistry;
-import com.javaee.agentservice.tool.Param;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import com.javaee.agentservice.context.AssistantMessage;
@@ -34,24 +33,24 @@ class AgentToolGatewayScopeTest {
     @Test
     void allowsAnyDocumentUnderAll() {
         assertThat(call(state("all", "doc-1"), "scoped_tool", "doc-9").getStatus())
-                .isEqualTo("success");
+                .isEqualTo(AgentToolResult.Status.SUCCESS);
     }
 
     @Test
     void refusesOtherDocumentsUnderCurrent() {
         assertThat(call(state("current", "doc-1"), "scoped_tool", "doc-1").getStatus())
-                .isEqualTo("success");
+                .isEqualTo(AgentToolResult.Status.SUCCESS);
 
         AgentToolResult refused =
                 call(state("current", "doc-1"), "scoped_tool", "doc-9");
-        assertThat(refused.getStatus()).isEqualTo("error");
+        assertThat(refused.getStatus()).isEqualTo(AgentToolResult.Status.ERROR);
         assertThat(refused.getMessage()).contains("doc-9").contains("doc-1");
     }
 
     @Test
     void allowsCallsWithoutDocumentId() {
         assertThat(call(state("current", "doc-1"), "unscoped_tool", null).getStatus())
-                .isEqualTo("success");
+                .isEqualTo(AgentToolResult.Status.SUCCESS);
     }
 
     @Test
@@ -85,34 +84,40 @@ class AgentToolGatewayScopeTest {
                 state, false);
     }
 
-    private static final class ScopedTool implements AgentTool {
+    record DocumentArgs(String documentId) {
+    }
+
+    record QueryArgs(String query) {
+    }
+
+    private static final class ScopedTool implements AgentTool<DocumentArgs> {
 
         @Override
         public AgentToolDefinition definition() {
             return AgentToolDefinition.tool("scoped_tool")
                     .desc("test tool")
-                    .required("documentId", Param.string("业务文档ID"))
+                    .args(DocumentArgs.class)
                     .build();
         }
 
         @Override
-        public AgentToolResult execute(Map<String, Object> params, AgentState state) {
+        public AgentToolResult execute(DocumentArgs args, AgentState state) {
             return AgentToolResult.success("scoped_tool", "done", Map.of());
         }
     }
 
-    private static final class UnscopedTool implements AgentTool {
+    private static final class UnscopedTool implements AgentTool<QueryArgs> {
 
         @Override
         public AgentToolDefinition definition() {
             return AgentToolDefinition.tool("unscoped_tool")
                     .desc("test tool")
-                    .required("query", Param.string("查询词"))
+                    .args(QueryArgs.class)
                     .build();
         }
 
         @Override
-        public AgentToolResult execute(Map<String, Object> params, AgentState state) {
+        public AgentToolResult execute(QueryArgs args, AgentState state) {
             return AgentToolResult.success("unscoped_tool", "done", Map.of());
         }
     }

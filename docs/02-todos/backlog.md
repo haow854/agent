@@ -1,6 +1,6 @@
 # 待办看板
 
-> 下一个编号：T-061
+> 下一个编号：T-066
 
 ## 🚧 进行中
 
@@ -11,7 +11,7 @@
 
 <!-- 已经想清楚、随时可以开工的事，按优先级排序 -->
 
-- [ ] T-058 agentservice 整理（第二批）：删掉没人读的数据和字段（`AskUserTool` 组装的 `missingFields`、`options`、`resumeEndpointTemplate` 等；返回里从不赋值或恒定的 `currentStatus`、`retryAfterMs`、`requiresApproval`、`durationMs`、`message`；`AgentToolResult` 的计时字段、`lastError`、`Session.lastMessageId`、`ToolArgs.firstNonBlank`）；同一个配置值在字段初始值、`@Value` 默认值、`application.yml` 三处且不一致的（`SubAgentLoop` 8/16、`CheckpointStore` 7/3 等）只留一处；去掉不可能触发的判空和工具里重复的参数夹取；`AgentState.finish` 只留一个版本。删返回字段要重新导出 `schemas/openapi.json` 并核对前端（F-07、F-08）
+- [ ] T-058 agentservice 整理（第二批）：删掉没人读的数据和字段（返回里从不赋值或恒定的 `currentStatus`、`retryAfterMs`、`requiresApproval`、`durationMs`、`message`；`AgentToolResult` 的计时字段、`lastError`、`Session.lastMessageId`）；同一个配置值在字段初始值、`@Value` 默认值、`application.yml` 三处且不一致的（`CheckpointStore` 7/3 等）只留一处；去掉不可能触发的判空；`AgentState.finish` 只留一个版本。删返回字段要重新导出 `schemas/openapi.json` 并核对前端（F-07、F-08）
 
 - [ ] T-034 部署只上传有变化的部分：后端 jar 有 170 MB（依赖都打在里面，其中 openai-java-core 一个就 74 MB），从开发机上传只有 50–80 KB/s，开多路并行也快不了多少；11-27 那次部署光传 jar 就花了 35 分钟。改成 Spring Boot 分层 jar，依赖层不变时不重复上传。上传先放到服务器上的临时目录，传完整再替换部署目录：`deploy.sh` 现在先删 `api`、`web` 等目录再上传，传到一半断开，服务器上只剩半套文件（F-17、ADR-0003）
 
@@ -32,9 +32,9 @@
 - [ ] T-011 发布版本：在 GitHub 上打 tag（如 `v1.0.0`），附带部署说明或打包产物
 - [ ] T-013 CI 构建镜像：GitHub Actions 构建镜像并推送到镜像仓库，服务器只拉镜像部署，线上版本对应到提交（ADR-0003）
 - [ ] T-014 监控：Prometheus + Grafana 采集后端指标。需要先解决 `/actuator/prometheus` 的访问鉴权，且 4G 机器内存不够
-- [ ] T-036 熔断补全（`ExitPolicy`、`StopReason`）：累计 token 或按价格表算的花费超上限，按预算用完收尾；循环检测，先定怎么判断"无进展"（同一调用拿到同样的结果，或者两次之间没有写操作），再覆盖重复调用和乒乓；分级响应的第二级"拦下并引导"放在第 4 步，重复失败的调用到第 3 次时不执行、结果里写引导（F-07，[ADR-0012](../04-adr/0012-refuse-repeated-failing-calls.md)）
+- [ ] T-036 熔断补全（`ExitPolicy`、`StopReason`）：累计 token 或按价格表算的花费超上限，按预算用完收尾；循环检测，先定怎么判断"无进展"（同一调用拿到同样的结果，或者两次之间没有写操作），再覆盖重复的成功调用和乒乓，分级响应照重复失败的做法：先拦下提示，被拦过还来再结束（F-07，[ADR-0017](../04-adr/0017-repeated-failure-guide-then-stop.md)）
 - [ ] T-038 模型调用出错的处理：重试由 openai-java 负责，这里定重试次数；流式中途断开（SDK 不管这段）按指数退避加抖动重新请求，已收完整的调用记下后再请求，重试用完降级成非流式（F-07，[ADR-0008](../04-adr/0008-openai-java-deepseek.md)、[spec F-08](../01-product/specs/F-08-task-execution-and-progress.md)）
-- [ ] T-039 工具调度：`AgentToolDefinition` 加只读标记，`ToolExecutor` 让只读调用并发、写调用按声明顺序串行；每次调用加超时（F-07）
+- [ ] T-039 工具调用超时：收结果的 `future.get()` 不带超时。MCP 调用已有 20 秒超时，协同服务的 HTTP 调用也配了超时，真正可能跑很久的是子 Agent（最多 100 轮），先定它要不要限总时长（F-07、F-10）
 - [ ] T-040 上下文窗口按模型配置（现在全局 100 万 token）；当前任务自己的工具结果也能压缩，不再直接 `context_exhausted`。估算算上工具定义（线上第一轮估 1822、实际 3965，差的就是工具定义），并以上一轮接口返回的实际输入 token 为基数，只估新增的部分。估算和窗口都对了，发出去的请求就不会因为超长被模型拒绝；真被拒绝了是 `model_request_rejected`（F-05、F-07）
 - [ ] T-041 `SubAgentLoop` 按主循环的五步对齐（F-10）
 - [ ] T-045 用户自己设置 API key，再从模型里选（需先写 spec）。key 要按用户加密存储、接口里不返回明文。如果要接 Claude：它走 Anthropic 自己的协议，要第二套客户端；思考块要原样回传，会话记录得存下来；收尾那一轮去掉工具、压缩改写历史都会让之前的思考块失效（F-07）
@@ -54,8 +54,7 @@
 - 文档里插入的图片不随文档删除（同一张图片可能被复制进了别的文档），没有文档引用的图片会一直留在存储里
 - 请求参数缺失或 JSON 格式错误时返回 500，应为 400
 - 评测 conv-08（deepseek-v4.1-flash-1017）：Agent 删了两篇文档，其中一篇不该删；评测 create-04 检查时任务还在 running，没生成文档
-- 评测 edit-06 没配置审批：Agent 选用需要审批的 `delete_text` 时任务停在 action_required，直接判失败；选用 `replace_text` 时通过
 - 主循环对照评审补充：`AgentState` 只有 `lastError`，没有重试次数和压缩记录
-- Agent 改文档不建版本：经协同服务回存时带 `autosave: true`，`ReplaceTextTool`、`DeleteTextTool` 注释里说的"版本历史兜底"只能回到用户上一次手动保存的版本。原文可以跨块以后，`replace_text` 一次就能把一整节换掉，而它不需要审批
+- Agent 改文档不建版本：经协同服务回存时带 `autosave: true`，改坏了只能回到用户上一次手动保存的版本。`replace_text` 一次就能改掉或删掉一整节，而文本改动不审批（ADR-0016），这是唯一的找回办法
 - 断点续跑留下的残留：`FileService.store` 带 `fileId` 的重载没有调用方传 fileId；`DocumentServiceImpl.delete` 文档不存在时直接返回，`document_delete` 对写错的 id 也报"已永久删除"
 

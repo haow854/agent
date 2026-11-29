@@ -10,6 +10,7 @@ import com.javaee.agentservice.context.AutoCompactor;
 import com.javaee.agentservice.context.ContextManager;
 import com.javaee.agentservice.session.SessionManager;
 import com.javaee.agentservice.task.CheckpointStore;
+import com.javaee.agentservice.tool.AgentToolDefinition;
 import com.javaee.agentservice.tool.AgentToolRegistry;
 import com.javaee.agentservice.llm.LlmClient;
 import com.javaee.agentservice.context.ModelToolDefinition;
@@ -87,6 +88,12 @@ class AgentLoopBatchTest {
         when(checkpointStore.commit(any(), any())).thenCallRealMethod();
         when(toolRegistry.modelTools(any())).thenReturn(List.of(
                 new ModelToolDefinition("web_search", "search", Map.of())));
+        // web_search、text_analyze 和真实的一样是只读的，同一轮里一起跑；其余的按写排队
+        when(toolRegistry.get(anyString())).thenAnswer(invocation -> {
+            String name = invocation.getArgument(0);
+            AgentToolDefinition.Builder tool = AgentToolDefinition.tool(name);
+            return List.of("web_search", "text_analyze").contains(name) ? tool.readOnly().build() : tool.build();
+        });
 
         // The chain itself comes from the session history, which is stubbed
         // out; what prepare() does with it is the real thing.
@@ -104,6 +111,7 @@ class AgentLoopBatchTest {
 
         ToolExecutor toolExecutor = new ToolExecutor(4);
         ReflectionTestUtils.setField(toolExecutor, "toolGateway", toolGateway);
+        ReflectionTestUtils.setField(toolExecutor, "toolRegistry", toolRegistry);
         ReflectionTestUtils.setField(toolExecutor, "events", events);
 
         StateUpdater stateUpdater = new StateUpdater();
@@ -111,7 +119,7 @@ class AgentLoopBatchTest {
         ReflectionTestUtils.setField(stateUpdater, "objectMapper", new ObjectMapper());
 
         ExitPolicy exitPolicy = new ExitPolicy();
-        ReflectionTestUtils.setField(exitPolicy, "maxSameCallFailures", 3);
+        ReflectionTestUtils.setField(exitPolicy, "maxSameCallFailures", 2);
 
         runner = new AgentLoop();
         ReflectionTestUtils.setField(runner, "contextManager", contextManager);
@@ -134,8 +142,7 @@ class AgentLoopBatchTest {
                 .thenAnswer(invocation -> {
                     AssistantMessage.ToolCall call = invocation.getArgument(0);
                     return "call-ask".equals(call.id())
-                            ? AgentToolResult.actionRequired(
-                                    "ask_user", "which one?", new LinkedHashMap<>())
+                            ? AgentToolResult.needsAnswer("ask_user")
                             : AgentToolResult.success("web_search", "ok", Map.of());
                 });
 
@@ -325,9 +332,8 @@ class AgentLoopBatchTest {
 
     @Test
     void collectsEveryApprovalOfTheBatchIntoASinglePause() {
-        model(reply(call("call-1", "delete_text"), call("call-2", "delete_text")));
-        when(toolGateway.execute(any(), any(), anyBoolean())).thenReturn(AgentToolResult.actionRequired(
-                "delete_text", "confirm", Map.of(AgentToolGateway.APPROVAL, true)));
+        model(reply(call("call-1", "document_delete"), call("call-2", "document_delete")));
+        when(toolGateway.execute(any(), any(), anyBoolean())).thenReturn(AgentToolResult.needsApproval("document_delete"));
 
         Checkpoint result = runner.run(checkpoint(running()), Map.of(), List.of());
 
@@ -348,15 +354,15 @@ class AgentLoopBatchTest {
     /** A grant authorises the one call it names. */
     @Test
     void matchesGrantsBackToTheCallsTheyWereGivenFor() {
-        pending(call("call-1", "delete_text"), call("call-2", "delete_text"));
+        pending(call("call-1", "document_delete"), call("call-2", "document_delete"));
         model(new AssistantMessage("done"));
         when(toolGateway.execute(any(), any(), anyBoolean()))
-                .thenReturn(AgentToolResult.success("delete_text", "deleted", Map.of()));
+                .thenReturn(AgentToolResult.success("document_delete", "deleted", Map.of()));
 
         AgentState paused = running();
         paused.pause(List.of(
-                AgentState.Pending.approval("call-1", "delete_text"),
-                AgentState.Pending.approval("call-2", "delete_text")));
+                AgentState.Pending.approval("call-1", "document_delete"),
+                AgentState.Pending.approval("call-2", "document_delete")));
 
         runner.run(checkpoint(paused), Map.of(), List.of("call-2"));
 
@@ -478,19 +484,23 @@ class AgentLoopBatchTest {
     }
 
     /**
-     * 同样的调用连续失败 3 次之后模型又发它：不执行，给它一个"未执行"的结果，这一轮跑完就停。
+     * 模型一直原样发同一个失败的调用：前 2 次执行；第 3 次不执行，结果里提示换方法，运行继续；
+     * 第 4 次还是原样发，不执行，这一轮跑完就停。
      */
     @Test
-    void stopsInsteadOfRunningACallThatKeptFailing() {
+    void refusesACallThatKeptFailingThenStopsWhenItComesBackAgain() {
         model(reply(call("call-1", "web_search")));
         when(toolGateway.execute(any(), any(), anyBoolean()))
                 .thenReturn(AgentToolResult.error("web_search", "搜索服务不可用"));
 
         Checkpoint result = runner.run(checkpoint(running()), Map.of(), List.of());
 
-        verify(toolGateway, times(3)).execute(any(), any(), anyBoolean());
+        verify(toolGateway, times(2)).execute(any(), any(), anyBoolean());
+        verify(modelClient, times(4)).stream(any(), any(), any(), any());
         verify(sessionManager).appendTool(any(), any(), eq("call-1"), eq("web_search"),
-                contains("未执行：同样的工具和参数已经连续失败 3 次，最近一次的错误：搜索服务不可用"));
+                contains("未执行：同样的工具和参数已经连续失败 2 次，再发结果也一样。不要原样重发，换参数或换工具。"));
+        verify(sessionManager).appendTool(any(), any(), eq("call-1"), eq("web_search"),
+                contains("已经连续失败 3 次"));
         assertThat(result.state().getStoppedReason()).isEqualTo("repeated_tool_failure");
     }
 
@@ -573,7 +583,7 @@ class AgentLoopBatchTest {
     private AgentState running(int maxIterations) {
         AgentState.RunConfig config = new AgentState.RunConfig(
                 "delete them", "test-model", "system prompt",
-                List.of("web_search", "ask_user", "delete_text"),
+                List.of("web_search", "ask_user", "document_delete"),
                 null, "all", maxIterations);
         return AgentState.create(
                 "task-1", "session-1", 1L, config, 0L);

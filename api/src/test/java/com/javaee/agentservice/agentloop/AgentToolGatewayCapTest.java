@@ -6,7 +6,6 @@ import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.tool.AgentTool;
 import com.javaee.agentservice.tool.AgentToolDefinition;
 import com.javaee.agentservice.tool.AgentToolRegistry;
-import com.javaee.agentservice.tool.Param;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import com.javaee.agentservice.context.AssistantMessage;
@@ -128,18 +127,21 @@ class AgentToolGatewayCapTest {
         return result.getData();
     }
 
-    private final class StubTool implements AgentTool {
+    record StubArgs(String content) {
+    }
+
+    private final class StubTool implements AgentTool<StubArgs> {
 
         @Override
         public AgentToolDefinition definition() {
             return AgentToolDefinition.tool("stub_tool")
                     .desc("test tool")
-                    .optional("content", Param.string("待处理文本"))
+                    .args(StubArgs.class)
                     .build();
         }
 
         @Override
-        public AgentToolResult execute(Map<String, Object> params, AgentState state) {
+        public AgentToolResult execute(StubArgs args, AgentState state) {
             return AgentToolResult.success("stub_tool", "done", toolData);
         }
     }

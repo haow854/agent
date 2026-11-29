@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -31,20 +30,12 @@ class DocumentRestoreToolTest {
         when(documentService.restoreVersion(eq("doc-1"), eq(3), eq(7L)))
                 .thenReturn(document("第三稿正文"));
 
-        AgentToolResult result = tool.execute(Map.of("documentId", "doc-1", "versionNumber", 3), state());
+        AgentToolResult result = tool.execute(new DocumentRestoreArgs("doc-1", 3), state());
 
-        assertThat(result.getStatus()).isEqualTo("success");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
         assertThat(result.getData())
                 .containsEntry("restoredFrom", 3)
                 .containsEntry("contentLength", "第三稿正文".length());
-    }
-
-    /** Approval is signed over the parameters, so arriving without one is a bug. */
-    @Test
-    void refusesACallThatNamesNoDocument() {
-        assertThat(org.assertj.core.api.Assertions.catchThrowable(() ->
-                tool.execute(Map.of("versionNumber", 3), state())))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private DocumentVO document(String content) {

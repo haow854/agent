@@ -1,6 +1,6 @@
 # ADR-0012：同样的调用连续失败到上限，第 3 步在交出去之前拦下，这一轮跑完就停
 
-- **状态**：已采纳
+- **状态**：已采纳；「决定」中"同一轮的调用会同时执行、不分先后"和「影响」中"写调用之间的冲突仍归 T-039"已被 [ADR-0015](0015-read-parallel-write-in-order.md) 取代；"拦下就结束、上限 3、拦截时不给引导"已被 [ADR-0017](0017-repeated-failure-guide-then-stop.md) 取代
 - **日期**：2026-11-27
 - **关联**：F-07、T-036、T-056、[ADR-0007](0007-agent-loop-five-steps.md)、[ADR-0011](0011-stream-and-start-tools-early.md)
 

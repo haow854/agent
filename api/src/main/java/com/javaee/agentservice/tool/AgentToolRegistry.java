@@ -1,5 +1,17 @@
 package com.javaee.agentservice.tool;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.victools.jsonschema.generator.Option;
+import com.github.victools.jsonschema.generator.OptionPreset;
+import com.github.victools.jsonschema.generator.SchemaGenerator;
+import com.github.victools.jsonschema.generator.SchemaGeneratorConfigBuilder;
+import com.github.victools.jsonschema.generator.SchemaVersion;
+import com.github.victools.jsonschema.generator.impl.PropertySortUtils;
+import com.github.victools.jsonschema.module.jackson.JacksonModule;
+import com.github.victools.jsonschema.module.jackson.JacksonOption;
+import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidationModule;
+import com.github.victools.jsonschema.module.jakarta.validation.JakartaValidationOption;
 import com.javaee.agentservice.context.ModelToolDefinition;
 import org.springframework.stereotype.Component;
 
@@ -24,13 +36,32 @@ import java.util.Map;
 @Component
 public class AgentToolRegistry {
 
-    private final Map<String, AgentToolDefinition> definitions = new LinkedHashMap<>();
-    private final Map<String, AgentTool> tools = new LinkedHashMap<>();
+    /**
+     * 参数 record 的 Schema：描述取 {@code @JsonPropertyDescription}，参数名和枚举值取
+     * {@code @JsonProperty}，必填和范围取校验注解。
+     */
+    private static final SchemaGenerator SCHEMAS;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
-    public AgentToolRegistry(List<AgentTool> discovered) {
-        List<AgentTool> ordered = new ArrayList<>(discovered);
+    static {
+        SchemaGeneratorConfigBuilder config =
+                new SchemaGeneratorConfigBuilder(SchemaVersion.DRAFT_2020_12, OptionPreset.PLAIN_JSON)
+                        .with(new JacksonModule(JacksonOption.FLATTENED_ENUMS_FROM_JSONPROPERTY))
+                        .with(new JakartaValidationModule(JakartaValidationOption.NOT_NULLABLE_FIELD_IS_REQUIRED))
+                        .with(Option.FORBIDDEN_ADDITIONAL_PROPERTIES_BY_DEFAULT)
+                        .without(Option.SCHEMA_VERSION_INDICATOR);
+        // 参数按 record 里声明的顺序列出（默认按字母排），必填的写在前面
+        config.forTypesInGeneral().withPropertySorter(PropertySortUtils.SORT_PROPERTIES_FIELDS_BEFORE_METHODS);
+        SCHEMAS = new SchemaGenerator(config.build());
+    }
+
+    private final Map<String, AgentToolDefinition> definitions = new LinkedHashMap<>();
+    private final Map<String, AgentTool<?>> tools = new LinkedHashMap<>();
+
+    public AgentToolRegistry(List<AgentTool<?>> discovered) {
+        List<AgentTool<?>> ordered = new ArrayList<>(discovered);
         ordered.sort(Comparator.comparing(tool -> tool.definition().getName()));
-        for (AgentTool tool : ordered) {
+        for (AgentTool<?> tool : ordered) {
             AgentToolDefinition definition = tool.definition();
             String name = definition.getName();
             if (definitions.put(name, definition) != null) {
@@ -48,9 +79,13 @@ public class AgentToolRegistry {
         return new ArrayList<>(definitions.values());
     }
 
-    /** The bean that runs this tool, or null if no tool goes by that name. */
-    public AgentTool tool(String name) {
-        return tools.get(name);
+    /**
+     * The bean that runs this tool, or null if no tool goes by that name.
+     * 参数类型由网关按定义里的 {@code argsType} 转好再传入，所以这里按 Object 交出。
+     */
+    @SuppressWarnings("unchecked")
+    public AgentTool<Object> tool(String name) {
+        return (AgentTool<Object>) tools.get(name);
     }
 
     public List<ModelToolDefinition> modelTools() {
@@ -81,8 +116,8 @@ public class AgentToolRegistry {
             modelTools.add(new ModelToolDefinition(
                     definition.getName(),
                     definition.getDescription(),
-                    parametersSchema(definition)
-            ));
+                    JSON.convertValue(SCHEMAS.generateSchema(definition.getArgsType()),
+                            new TypeReference<LinkedHashMap<String, Object>>() { })));
         }
         return modelTools;
     }
@@ -92,39 +127,5 @@ public class AgentToolRegistry {
         return definitions.values().stream()
                 .map(AgentToolDefinition::getName)
                 .toList();
-    }
-
-    private Map<String, Object> parametersSchema(AgentToolDefinition definition) {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        List<String> required = new ArrayList<>();
-
-        for (Param parameter : definition.getParameterSchema().values()) {
-            Map<String, Object> property = new LinkedHashMap<>();
-            property.put("type", parameter.getType());
-            property.put("description", parameter.getDescription());
-            if (parameter.getAllowedValues() != null && !parameter.getAllowedValues().isEmpty()) {
-                property.put("enum", parameter.getAllowedValues());
-            }
-            if (parameter.getDefaultValue() != null) {
-                property.put("default", parameter.getDefaultValue());
-            }
-            if (parameter.getMinValue() != null) {
-                property.put("minimum", parameter.getMinValue());
-            }
-            if (parameter.getMaxValue() != null) {
-                property.put("maximum", parameter.getMaxValue());
-            }
-            properties.put(parameter.getName(), property);
-            if (parameter.isRequired()) {
-                required.add(parameter.getName());
-            }
-        }
-
-        Map<String, Object> schema = new LinkedHashMap<>();
-        schema.put("type", "object");
-        schema.put("properties", properties);
-        schema.put("required", required);
-        schema.put("additionalProperties", false);
-        return schema;
     }
 }

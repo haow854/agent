@@ -31,7 +31,7 @@ class DocumentReadToolTest {
     void handsBackMarkdown() {
         stored("# 标题\n\n正文。");
 
-        AgentToolResult result = read(Map.of("documentId", "doc-1"));
+        AgentToolResult result = read(new DocumentReadArgs("doc-1", null, null));
 
         assertThat(result.getData())
                 .containsEntry("markdown", "# 标题\n\n正文。")
@@ -44,18 +44,18 @@ class DocumentReadToolTest {
     void windowsByCharacterSoLaterPagesAreReachable() {
         stored("A".repeat(250));
 
-        AgentToolResult first = read(Map.of("documentId", "doc-1"));
+        AgentToolResult first = read(new DocumentReadArgs("doc-1", null, null));
         assertThat(first.getData())
                 .containsEntry("from", 1).containsEntry("to", 100)
                 .containsEntry("total", 250).containsEntry("truncated", true);
 
-        AgentToolResult second = read(Map.of("documentId", "doc-1", "offset", 101));
+        AgentToolResult second = read(new DocumentReadArgs("doc-1", 101, null));
         assertThat(second.getData())
                 .containsEntry("from", 101).containsEntry("to", 200)
                 .containsEntry("truncated", true);
         assertThat(second.getData().get("markdown").toString()).hasSize(100);
 
-        AgentToolResult last = read(Map.of("documentId", "doc-1", "offset", 201));
+        AgentToolResult last = read(new DocumentReadArgs("doc-1", 201, null));
         assertThat(last.getData())
                 .containsEntry("to", 250).containsEntry("truncated", false);
     }
@@ -64,7 +64,7 @@ class DocumentReadToolTest {
     void putsTheCursorAheadOfTheBody() {
         stored("A".repeat(250));
 
-        assertThat(read(Map.of("documentId", "doc-1")).getData().keySet())
+        assertThat(read(new DocumentReadArgs("doc-1", null, null)).getData().keySet())
                 .containsSubsequence("from", "to", "total", "truncated", "markdown");
     }
 
@@ -72,7 +72,7 @@ class DocumentReadToolTest {
     void capsTheWindowAtItsOwnLimit() {
         stored("A".repeat(250));
 
-        assertThat(read(Map.of("documentId", "doc-1", "limit", 9999)).getData())
+        assertThat(read(new DocumentReadArgs("doc-1", null, 9999)).getData())
                 .containsEntry("to", 100);
     }
 
@@ -80,7 +80,7 @@ class DocumentReadToolTest {
     void neverCutsASurrogatePairInHalf() {
         stored("A".repeat(99) + "𝑎" + "B".repeat(99));
 
-        AgentToolResult result = read(Map.of("documentId", "doc-1"));
+        AgentToolResult result = read(new DocumentReadArgs("doc-1", null, null));
 
         assertThat(result.getData()).containsEntry("to", 99);
         assertThat(result.getData().get("markdown").toString()).doesNotContain("\ud835");
@@ -91,9 +91,9 @@ class DocumentReadToolTest {
         when(collab.read(eq("doc-2"), eq(7L), anyInt(), anyInt()))
                 .thenReturn(Map.of("error", "无权访问该文档，或文档不存在"));
 
-        AgentToolResult result = read(Map.of("documentId", "doc-2"));
+        AgentToolResult result = read(new DocumentReadArgs("doc-2", null, null));
 
-        assertThat(result.getStatus()).isEqualTo("error");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.ERROR);
         assertThat(result.getMessage()).contains("无权访问");
     }
 
@@ -102,8 +102,8 @@ class DocumentReadToolTest {
                 .thenReturn(Map.of("markdown", markdown, "title", "文档"));
     }
 
-    private AgentToolResult read(Map<String, Object> params) {
-        return tool.execute(params, state());
+    private AgentToolResult read(DocumentReadArgs args) {
+        return tool.execute(args, state());
     }
 
     private AgentState state() {

@@ -1,13 +1,17 @@
 package com.javaee.agentservice.agentloop;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.tool.AgentToolDefinition;
 import com.javaee.agentservice.tool.AgentToolRegistry;
-import com.javaee.agentservice.tool.Param;
 import com.javaee.agentservice.context.AssistantMessage;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import org.hibernate.validator.HibernateValidator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -15,27 +19,35 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Server-owned validation, approval and dispatch for one model tool call.
  *
  * <p>Arguments arrive from the model and are treated as untrusted input:
- * checked against the declared schema before anything is dispatched.</p>
+ * turned into the tool's parameter record and checked against its annotations
+ * before anything is dispatched.</p>
  */
 @Component
 public class AgentToolGateway {
-
-    /** 审批挑战的标记：要用户处理的结果里有它就是在等审批，没有就是在等用户回答。 */
-    public static final String APPROVAL = "approvalRequired";
 
     @Autowired
     private AgentToolRegistry toolRegistry;
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Value("${ai.agent.max-tool-result-chars:24000}")
-    private int maxToolResultChars = 24000;
+    /** 报错固定用中文，和工具描述同一种语言，不随服务器的语言环境变 */
+    private final Validator validator = Validation.byProvider(HibernateValidator.class)
+            .configure()
+            .defaultLocale(Locale.SIMPLIFIED_CHINESE)
+            .buildValidatorFactory()
+            .getValidator();
+
+    @Value("${ai.agent.max-tool-result-chars}")
+    private int maxToolResultChars;
 
     /** @param approved 用户批准过这次调用（按调用 id） */
     public AgentToolResult execute(AssistantMessage.ToolCall call,
@@ -53,11 +65,24 @@ public class AgentToolGateway {
 
         try {
             Map<String, Object> params = parseArguments(call.arguments());
-            applyServerDefaults(definition, params);
 
-            AgentToolResult invalid = validationError(definition, params);
-            if (invalid != null) {
-                return invalid;
+            // 转成工具的参数 record，再按字段上的注解校验
+            Object args;
+            try {
+                args = objectMapper.convertValue(params, definition.getArgsType());
+            } catch (IllegalArgumentException e) {
+                // 类型对不上（数字写成了别的、不在枚举里的值）：Jackson 的原文太长，只告诉模型是哪个参数
+                String field = e.getCause() instanceof JsonMappingException mapping && !mapping.getPath().isEmpty()
+                        ? mapping.getPath().get(0).getFieldName()
+                        : "参数";
+                return AgentToolResult.error(toolName, "参数不对：" + field + " 的类型或取值不对");
+            }
+            Set<ConstraintViolation<Object>> violations = validator.validate(args);
+            if (!violations.isEmpty()) {
+                return AgentToolResult.error(toolName, "参数不对：" + violations.stream()
+                        .map(violation -> violation.getPropertyPath() + " " + violation.getMessage())
+                        .sorted()
+                        .collect(Collectors.joining("；")));
             }
 
             AgentToolResult outOfScope = scopeError(toolName, params, state);
@@ -65,13 +90,14 @@ public class AgentToolGateway {
                 return outOfScope;
             }
 
-            AgentToolResult challenge = approvalChallenge(definition, approved);
-            if (challenge != null) {
-                return challenge;
+            // 要审批而还没批准：不执行，运行停下等用户。批准按调用 id 认，
+            // 续接时执行的就是停下时记在会话记录里的那次调用，参数不会变
+            if (definition.isRequiresApproval() && !approved) {
+                return AgentToolResult.needsApproval(toolName);
             }
 
             // 报错就作为结果交给模型，不在这里重跑：多数错误重跑一遍还是一样，模型看了错误自己改
-            AgentToolResult result = toolRegistry.tool(toolName).execute(params, state);
+            AgentToolResult result = toolRegistry.tool(toolName).execute(args, state);
             capResult(result);
             return result;
         } catch (Exception e) {
@@ -122,54 +148,6 @@ public class AgentToolGateway {
                 arguments, new TypeReference<LinkedHashMap<String, Object>>() { });
     }
 
-    private void applyServerDefaults(
-            AgentToolDefinition definition, Map<String, Object> params) {
-        for (Param parameter : definition.getParameterSchema().values()) {
-            if (parameter.getDefaultValue() != null) {
-                params.putIfAbsent(parameter.getName(), parameter.getDefaultValue());
-            }
-        }
-    }
-
-    /** Checks the arguments against the declared schema. Knows no tool by name. */
-    private AgentToolResult validationError(AgentToolDefinition definition,
-                                            Map<String, Object> params) {
-        List<String> missing = definition.getParameterSchema().values().stream()
-                .filter(Param::isRequired)
-                .filter(parameter -> isMissing(params.get(parameter.getName())))
-                .map(Param::getName)
-                .toList();
-
-        Map<String, String> invalid = new LinkedHashMap<>();
-        for (Param parameter : definition.getParameterSchema().values()) {
-            Object value = params.get(parameter.getName());
-            if (isMissing(value)) {
-                continue;
-            }
-            if (!typeMatches(value, parameter.getType())) {
-                invalid.put(parameter.getName(), "expected " + parameter.getType());
-            } else if (parameter.getAllowedValues() != null
-                    && !parameter.getAllowedValues().contains(value)
-                    && !parameter.getAllowedValues().contains(value.toString())) {
-                invalid.put(parameter.getName(),
-                        "allowed values: " + parameter.getAllowedValues());
-            } else if (!numberInRange(value, parameter)) {
-                invalid.put(parameter.getName(), "value is outside the allowed range");
-            }
-        }
-
-        if (missing.isEmpty() && invalid.isEmpty()) {
-            return null;
-        }
-        AgentToolResult result = AgentToolResult.error(definition.getName(),
-                "Invalid tool arguments. missing=" + missing + ", invalid=" + invalid);
-        result.setData(Map.of(
-                "missingParameters", missing,
-                "invalidParameters", invalid
-        ));
-        return result;
-    }
-
     private AgentToolResult scopeError(String toolName,
                                        Map<String, Object> params,
                                        AgentState state) {
@@ -184,51 +162,6 @@ public class AgentToolGateway {
         return AgentToolResult.error(toolName, "This run is scoped to document "
                 + state.getConfig().documentId() + " and may not touch "
                 + documentId + ". Ask the user to attach that document first.");
-    }
-
-    /**
-     * 要审批而还没批准的调用，返回挑战让运行停下等用户；其余返回 null，照常执行。
-     *
-     * <p>批准按调用 id 认：续接时执行的就是停下时记在会话记录里的那次调用，参数不会变。</p>
-     */
-    private AgentToolResult approvalChallenge(AgentToolDefinition definition, boolean approved) {
-        if (!definition.isRequiresApproval() || approved) {
-            return null;
-        }
-        return AgentToolResult.actionRequired(definition.getName(),
-                "User approval is required before executing this tool", Map.of(APPROVAL, true));
-    }
-
-    private boolean typeMatches(Object value, String type) {
-        return switch (type == null ? "string" : type) {
-            case "integer" -> value instanceof Number
-                    || value.toString().matches("^-?\\d+$");
-            case "boolean" -> value instanceof Boolean
-                    || "true".equalsIgnoreCase(value.toString())
-                    || "false".equalsIgnoreCase(value.toString());
-            default -> true;
-        };
-    }
-
-    private boolean numberInRange(Object value, Param parameter) {
-        if (!"integer".equals(parameter.getType())) {
-            return true;
-        }
-        long number;
-        try {
-            number = Long.parseLong(value.toString());
-        } catch (NumberFormatException e) {
-            return false;
-        }
-        return (parameter.getMinValue() == null
-                || number >= parameter.getMinValue().longValue())
-                && (parameter.getMaxValue() == null
-                || number <= parameter.getMaxValue().longValue());
-    }
-
-    private boolean isMissing(Object value) {
-        return value == null || value.toString().isBlank()
-                || "null".equalsIgnoreCase(value.toString());
     }
 
     /**

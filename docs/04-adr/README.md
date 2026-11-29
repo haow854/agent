@@ -1,6 +1,6 @@
 # 04 · 决策记录（ADR）
 
-> 下一个编号：0014
+> 下一个编号：0018
 
 每个有取舍的决定一个文件，用 [_template.md](_template.md) 新建，文件名 `NNNN-短标题.md`，编号递增。
 
@@ -20,8 +20,12 @@
 | [ADR-0008](0008-openai-java-deepseek.md) | 模型调用用 openai-java 直连 DeepSeek | 已采纳 | 2026-11-17 |
 | [ADR-0009](0009-agent-tasks-sse.md) | Agent 任务在进程内执行，发消息的 POST 直接返回 SSE | 已采纳 | 2026-11-17 |
 | [ADR-0010](0010-record-round-at-end.md) | 一轮结束时一起写会话记录，执行流程不再为断点续跑做准备 | 已采纳 | 2026-11-18 |
-| [ADR-0011](0011-stream-and-start-tools-early.md) | 模型输出流式，工具调用一收完整就执行，不分读写 | 已采纳 | 2026-11-20 |
-| [ADR-0012](0012-refuse-repeated-failing-calls.md) | 同样的调用连续失败到上限，第 3 步在交出去之前拦下，这一轮跑完就停 | 已采纳 | 2026-11-27 |
+| [ADR-0011](0011-stream-and-start-tools-early.md) | 模型输出流式，工具调用一收完整就执行，不分读写 | 已采纳（"不分读写"被 ADR-0015 取代） | 2026-11-20 |
+| [ADR-0012](0012-refuse-repeated-failing-calls.md) | 同样的调用连续失败到上限，第 3 步在交出去之前拦下，这一轮跑完就停 | 已采纳（部分被 ADR-0015、ADR-0017 取代） | 2026-11-27 |
 | [ADR-0013](0013-prompt-sections-and-dynamic-context.md) | Agent 的系统提示词是一整条，前面静态六段，后面接这个任务的工作区和记忆 | 已采纳 | 2026-11-27 |
+| [ADR-0014](0014-tool-args-records.md) | 工具参数写成 record，Schema 和校验都从字段注解来 | 已采纳 | 2026-11-28 |
+| [ADR-0015](0015-read-parallel-write-in-order.md) | 同一轮的调用，只读的一起跑，写的按模型给出的顺序一个一个跑 | 已采纳 | 2026-11-28 |
+| [ADR-0016](0016-replace-covers-delete.md) | 删除文字就是 replace_text 换成空串，文本改动不审批 | 已采纳 | 2026-11-28 |
+| [ADR-0017](0017-repeated-failure-guide-then-stop.md) | 同样的调用失败 2 次后先拦下提示，被拦过还原样再发才结束 | 已采纳 | 2026-11-28 |
 
 <!-- 新增 ADR 后在上表追加一行 -->

@@ -1,9 +1,11 @@
 package com.javaee.agentservice.tool;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.agentservice.agentloop.SubAgentLoop;
 import jakarta.annotation.PostConstruct;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,7 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.Semaphore;
 
 @Component
-public class SubAgentTool implements AgentTool {
+public class SubAgentTool implements AgentTool<SubAgentArgs> {
 
     private static final List<String> SUB_TOOLS =
             List.of("document_list", "document_read", "web_fetch");
@@ -27,9 +29,6 @@ public class SubAgentTool implements AgentTool {
 
     @Value("${ai.agent.subagent.max-concurrent:3}")
     private int maxConcurrent = 3;
-
-    @Value("${ai.agent.subagent.max-tool-calls:15}")
-    private int maxToolCalls = 15;
 
     private Semaphore slots;
 
@@ -48,18 +47,15 @@ public class SubAgentTool implements AgentTool {
                         + "待处理的内容越多，委派的收益越高。"
                         + "该 agent 可列出并读取当前用户的业务文档和公开网页，无法修改任何内容。"
                         + "task 需完整描述任务目标、判断标准，以及结论中必须包含的内容。")
-                .required("task", Param.string(
-                        "子任务的完整描述：目标、判断标准、结论要求"))
-                .optional("documentIds", Param.string(
-                        "限定其可读取的文档范围，业务文档ID以英文逗号分隔；"
-                                + "缺省时由该 agent 自行检索需要读取的文档"))
+                .args(SubAgentArgs.class)
+                .readOnly()
                 .build();
     }
 
     @Override
-    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
-        String task = ToolArgs.require(params, "task");
-        List<String> documentIds = documentIds(params, state);
+    public AgentToolResult execute(SubAgentArgs args, AgentState state) {
+        String task = args.task();
+        List<String> documentIds = documentIds(args.documentIds(), state);
         if (!slots.tryAcquire()) {
             return AgentToolResult.error("subagent",
                     "同时进行的子任务过多，请改成一次交一件");
@@ -69,15 +65,13 @@ public class SubAgentTool implements AgentTool {
                     state,
                     UUID.randomUUID().toString(),
                     instruction(task, documentIds),
-                    SUB_TOOLS,
-                    maxToolCalls);
+                    SUB_TOOLS);
 
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("task", task);
             data.put("documentIds", documentIds);
             data.put("result", result.answer());
             data.put("rounds", result.rounds());
-            data.put("toolCallsUsed", result.toolCallsUsed());
             if (result.truncated()) {
                 data.put("budgetExhausted", true);
             }
@@ -88,9 +82,8 @@ public class SubAgentTool implements AgentTool {
         }
     }
 
-    private List<String> documentIds(Map<String, Object> params, AgentState state) {
-        String raw = ToolArgs.asString(params.get("documentIds"));
-        if (!ToolArgs.isBlank(raw)) {
+    private List<String> documentIds(String raw, AgentState state) {
+        if (raw != null && !raw.isBlank()) {
             return Arrays.stream(raw.split(","))
                     .map(String::trim)
                     .filter(id -> !id.isEmpty())
@@ -98,7 +91,7 @@ public class SubAgentTool implements AgentTool {
                     .toList();
         }
         String current = state.getConfig().documentId();
-        return ToolArgs.isBlank(current) ? List.of() : List.of(current);
+        return current == null || current.isBlank() ? List.of() : List.of(current);
     }
 
 
@@ -107,4 +100,10 @@ public class SubAgentTool implements AgentTool {
                 ? task + "\n先用 document_list 找出相关文档，再读它们。"
                 : task + "\n可读的文档ID：" + String.join("、", documentIds);
     }
+}
+
+record SubAgentArgs(
+        @JsonPropertyDescription("子任务的完整描述：目标、判断标准、结论要求") @NotBlank String task,
+        @JsonPropertyDescription("限定其可读取的文档范围，业务文档ID以英文逗号分隔；"
+                + "缺省时由该 agent 自行检索需要读取的文档") String documentIds) {
 }

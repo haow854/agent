@@ -75,7 +75,7 @@
 
 - 按业务域分包，公共代码放 `common`
 - Controller 返回值用 `common/model/Result` 包装。例外：`FileMetadataController` 返回 `ResponseEntity`；`TaskStreamController` 返回 SSE，开流前的错误返回真实状态码（客户端靠状态码决定是否重连）
-- 新增 Agent 工具：在 `agentservice/tool/` 新建类，实现 `AgentTool` 并加 `@Component`，`AgentToolRegistry` 会自动发现；同时补对应的 `*ToolTest`
+- 新增 Agent 工具：在 `agentservice/tool/` 新建 `XxxTool`，实现 `AgentTool<XxxArgs>` 并加 `@Component`，`AgentToolRegistry` 会自动发现；参数写成同一个文件里、工具类后面的 `record XxxArgs`，字段描述用 `@JsonPropertyDescription`，必填和范围用 `@NotBlank`、`@Min` 这类校验注解，发给模型的 Schema 和网关的校验都从它来（[ADR-0014](docs/04-adr/0014-tool-args-records.md)）；不改动任何内容的工具在定义上加 `.readOnly()`，同一轮里和其他只读调用一起跑，不标的按写排队（[ADR-0015](docs/04-adr/0015-read-parallel-write-in-order.md)）；同时补对应的 `*ToolTest`
 - Agent 主循环 `AgentLoop` 只做循环控制（调用顺序、checkpoint、结束），每一步的逻辑放在那一步的类里，不往 `AgentLoop` 里加；新的结束原因加进 `StopReason`（[ADR-0007](docs/04-adr/0007-agent-loop-five-steps.md)）
 - 会真实调用模型的测试必须加 `@EnabledIfEnvironmentVariable(named = "RUN_LIVE_MODEL_TESTS", matches = "true")`，默认不跑，因为会产生费用
 - 文件服务的存储桶和权限取自当前请求的用户（`FileStorageConfig.getBucketName()`）。Agent 在后台线程里执行时没有这个用户，替别人操作时桶也不对，这两种情况要按文件元数据定位文件（如 `FileService.deleteStored`）

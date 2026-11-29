@@ -321,10 +321,10 @@ const server = new Server({
           const view = await withDocument(documentId, token, d => readMarkdown(d, offset, limit))
           return send(200, { ...view, title: meta?.title })
         }
-        if (url.pathname === '/ai/replace' || url.pathname === '/ai/delete') {
-          const replacement = url.pathname === '/ai/delete' ? '' : String(params.new ?? '')
+        // new 为空就是删除
+        if (url.pathname === '/ai/replace') {
           const result = await withDocument(documentId, token,
-            d => applyEdit(d, String(params.old ?? ''), replacement))
+            d => applyEdit(d, String(params.old ?? ''), String(params.new ?? '')))
           return send(result.error ? 409 : 200, result)
         }
         if (url.pathname === '/ai/overwrite') {

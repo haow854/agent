@@ -1,8 +1,11 @@
 package com.javaee.agentservice.tool;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.AgentToolResult;
 import com.javaee.documentservice.client.CollabClient;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -18,12 +21,12 @@ import java.util.Map;
  * 引用不上就说明文档变了，这一条同时充当了定位和并发校验。</p>
  */
 @Component
-public class DocumentReadTool implements AgentTool {
+public class DocumentReadTool implements AgentTool<DocumentReadArgs> {
 
     @Autowired
     private CollabClient collab;
 
-    @Value("${ai.agent.document-read-max-chars:20000}")
+    @Value("${ai.agent.document-read-max-chars}")
     private int maxChars;
 
     @Override
@@ -31,29 +34,24 @@ public class DocumentReadTool implements AgentTool {
         return AgentToolDefinition.tool("document_read")
                 .desc("读取业务文档内容，返回 markdown。要修改文档必须先读，"
                         + "replace_text 的 old 必须逐字取自这里的输出。"
-                        + "整篇装不下时只返回一段并标记 truncated，"
+                        + "一次最多读 " + maxChars + " 字，整篇装不下时只返回一段并标记 truncated，"
                         + "把 offset 设成上一次的 to 加一继续读，直到 to 等于 total。")
-                .required("documentId", Param.string("业务文档ID，必填"))
-                .optional("offset", Param.integer("起始字符位置，从 1 开始")
-                        .def(1).range(1, Integer.MAX_VALUE))
-                .optional("limit", Param.integer("最多读取的字符数")
-                        .def(maxChars).range(1, maxChars))
+                .args(DocumentReadArgs.class)
+                .readOnly()
                 .build();
     }
 
     @Override
-    public AgentToolResult execute(Map<String, Object> params, AgentState state) {
-        String documentId = ToolArgs.require(params, "documentId");
+    public AgentToolResult execute(DocumentReadArgs args, AgentState state) {
         Map<String, Object> view =
-                collab.read(documentId, state.getUserId(), 1, Integer.MAX_VALUE);
+                collab.read(args.documentId(), state.getUserId(), 1, Integer.MAX_VALUE);
         if (view.get("error") != null) {
             return AgentToolResult.error("document_read", String.valueOf(view.get("error")));
         }
 
         String markdown = String.valueOf(view.getOrDefault("markdown", ""));
-        int limit = Math.min(ToolArgs.intValue(params.get("limit"), maxChars), maxChars);
-        int from = Math.min(Math.max(1, ToolArgs.intValue(params.get("offset"), 1)),
-                markdown.length() + 1);
+        int limit = args.limit() == null ? maxChars : Math.min(args.limit(), maxChars);
+        int from = Math.min(args.offset(), markdown.length() + 1);
         int to = Math.min(from - 1 + limit, markdown.length());
         if (to > from && to < markdown.length()
                 && Character.isHighSurrogate(markdown.charAt(to - 1))) {
@@ -61,7 +59,7 @@ public class DocumentReadTool implements AgentTool {
         }
 
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("documentId", documentId);
+        data.put("documentId", args.documentId());
         data.put("title", view.get("title"));
         data.put("from", from);
         data.put("to", to);
@@ -69,6 +67,19 @@ public class DocumentReadTool implements AgentTool {
         data.put("truncated", to < markdown.length());
         data.put("markdown", markdown.substring(from - 1, to));
         return AgentToolResult.success(
-                "document_read", "业务文档读取完成: " + documentId, data);
+                "document_read", "业务文档读取完成: " + args.documentId(), data);
+    }
+}
+
+/** limit 的默认值和上限都是配置里的单次读取上限，注解里写不了，由 DocumentReadTool 补上。 */
+record DocumentReadArgs(
+        @JsonPropertyDescription("业务文档ID") @NotBlank String documentId,
+        @JsonPropertyDescription("起始字符位置，从 1 开始，默认 1") @Min(1) Integer offset,
+        @JsonPropertyDescription("最多读取的字符数，默认读到单次上限") @Min(1) Integer limit) {
+
+    DocumentReadArgs {
+        if (offset == null) {
+            offset = 1;
+        }
     }
 }

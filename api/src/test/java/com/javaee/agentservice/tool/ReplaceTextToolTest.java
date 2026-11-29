@@ -43,8 +43,18 @@ class ReplaceTextToolTest {
 
         AgentToolResult result = replace("下滑 3%", "小幅回调 3%");
 
-        assertThat(result.getStatus()).isEqualTo("success");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
         assertThat(result.getData()).containsEntry("replaced", "下滑 3%");
+    }
+
+    /** 删除就是替换成空串，不用审批。 */
+    @Test
+    void deletesWhenTheNewTextIsEmpty() {
+        when(collab.replace("doc-1", 7L, "- 华南区下滑 3%", ""))
+                .thenReturn(Map.of("ok", true, "removed", true));
+
+        assertThat(replace("- 华南区下滑 3%", "").getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
+        assertThat(tool.definition().isRequiresApproval()).isFalse();
     }
 
     /**
@@ -69,7 +79,7 @@ class ReplaceTextToolTest {
 
         AgentToolResult result = replace("已经不在了", "新文本");
 
-        assertThat(result.getStatus()).isEqualTo("error");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.ERROR);
         assertThat(result.getMessage()).contains("重新读取");
     }
 
@@ -82,7 +92,7 @@ class ReplaceTextToolTest {
     }
 
     private AgentToolResult replace(String oldText, String newText) {
-        return tool.execute(Map.of("documentId", "doc-1", "old", oldText, "new", newText), state());
+        return tool.execute(new ReplaceTextArgs("doc-1", oldText, newText), state());
     }
 
     private AgentState state() {

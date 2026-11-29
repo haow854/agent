@@ -21,6 +21,8 @@
     <properties>
         <java.version>17</java.version>
         <openai-java.version>4.98.0</openai-java.version>
+        <!-- 和 openai-java 自带的版本一致 -->
+        <victools.version>4.38.0</victools.version>
         <mcp-sdk.version>0.11.2</mcp-sdk.version>
         <mybatis-plus.version>3.5.6</mybatis-plus.version>
         <jjwt.version>0.11.5</jjwt.version>
@@ -70,6 +72,26 @@
             <groupId>com.openai</groupId>
             <artifactId>openai-java</artifactId>
             <version>${openai-java.version}</version>
+        </dependency>
+        <!-- 工具参数：record 上的注解既生成发给模型的 JSON Schema，也做服务端校验 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.victools</groupId>
+            <artifactId>jsonschema-generator</artifactId>
+            <version>${victools.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.victools</groupId>
+            <artifactId>jsonschema-module-jackson</artifactId>
+            <version>${victools.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.victools</groupId>
+            <artifactId>jsonschema-module-jakarta-validation</artifactId>
+            <version>${victools.version}</version>
         </dependency>
         <dependency>
             <groupId>io.modelcontextprotocol.sdk</groupId>

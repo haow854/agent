@@ -8,10 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -31,23 +29,11 @@ class DocumentDeleteToolTest {
      */
     @Test
     void deletesTheDocumentAsTheUserWhoStartedTheRun() {
-        AgentToolResult result = tool.execute(Map.of("documentId", "doc-1"), state());
+        AgentToolResult result = tool.execute(new DocumentDeleteArgs("doc-1"), state());
 
         verify(documentService).delete("doc-1", 7L);
-        assertThat(result.getStatus()).isEqualTo("success");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
         assertThat(result.getData()).containsEntry("documentId", "doc-1");
-    }
-
-
-    /**
-     * 审批签在参数上，所以一个没带文档ID的调用还能走到执行就是 bug，
-     * 该当场报错而不是去删别的东西。
-     */
-    @Test
-    void refusesACallThatNamesNoDocument() {
-        assertThat(catchThrowable(() ->
-                tool.execute(Map.of(), state())))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     private AgentState state() {

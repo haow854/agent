@@ -28,24 +28,21 @@ class WebSearchToolTest {
     @BeforeEach
     void inject() {
         ReflectionTestUtils.setField(tool, "connections", connections);
-        ReflectionTestUtils.setField(tool, "remoteToolName", "web-search");
-        ReflectionTestUtils.setField(tool, "topkParam", "count");
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     void declaresQueryAndTopKAndCarriesNoRisk() {
-        AgentToolDefinition definition = tool.definition();
+        Map<String, Object> schema = new AgentToolRegistry(List.of(tool)).modelTools().get(0).parameters();
 
-        assertThat(definition.getName()).isEqualTo("web_search");
-        assertThat(definition.getParameterSchema()).containsOnlyKeys("query", "topK");
-        assertThat(definition.getParameterSchema().get("query").isRequired()).isTrue();
+        Map<String, Map<String, Object>> properties = (Map<String, Map<String, Object>>) schema.get("properties");
+        assertThat(properties).containsOnlyKeys("query", "topK");
+        assertThat(schema).containsEntry("required", List.of("query"));
+        assertThat(properties.get("topK").get("minimum")).hasToString("1");
+        assertThat(properties.get("topK").get("maximum")).hasToString("10");
+        assertThat(new WebSearchArgs("q", null).topK()).isEqualTo(5);
 
-        Param topK = definition.getParameterSchema().get("topK");
-        assertThat(topK.getDefaultValue()).isEqualTo(5);
-        assertThat(topK.getMinValue()).isEqualTo(1);
-        assertThat(topK.getMaxValue()).isEqualTo(10);
-
-        assertThat(definition.isRequiresApproval()).isFalse();
+        assertThat(tool.definition().isRequiresApproval()).isFalse();
     }
 
     @Test
@@ -53,18 +50,18 @@ class WebSearchToolTest {
         when(connections.search()).thenReturn(client);
         when(client.callTool(any())).thenReturn(result("第一条结果", false));
 
-        AgentToolResult result = tool.execute(Map.of("query", "spring ai 版本", "topK", 3), state());
+        AgentToolResult result = tool.execute(new WebSearchArgs("spring ai 版本", 3), state());
 
-        assertThat(result.getStatus()).isEqualTo("success");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
         assertThat(result.getData()).containsEntry("results", "第一条结果");
 
         ArgumentCaptor<McpSchema.CallToolRequest> request =
                 ArgumentCaptor.forClass(McpSchema.CallToolRequest.class);
         verify(client).callTool(request.capture());
-        assertThat(request.getValue().name()).isEqualTo("web-search");
+        assertThat(request.getValue().name()).isEqualTo("tavily_search");
         assertThat(request.getValue().arguments())
                 .containsEntry("query", "spring ai 版本")
-                .containsEntry("count", 3);
+                .containsEntry("max_results", 3);
     }
 
     @Test
@@ -72,9 +69,9 @@ class WebSearchToolTest {
         when(connections.search()).thenReturn(client);
         when(client.callTool(any())).thenReturn(result("上游超时", true));
 
-        AgentToolResult result = tool.execute(Map.of("query", "q"), state());
+        AgentToolResult result = tool.execute(new WebSearchArgs("q", null), state());
 
-        assertThat(result.getStatus()).isEqualTo("error");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.ERROR);
         assertThat(result.getMessage()).contains("上游超时");
     }
 
@@ -83,9 +80,9 @@ class WebSearchToolTest {
         when(connections.search()).thenThrow(
                 new IllegalStateException("联网搜索未接入：需要配置 ai.mcp.search.url"));
 
-        AgentToolResult result = tool.execute(Map.of("query", "q"), state());
+        AgentToolResult result = tool.execute(new WebSearchArgs("q", null), state());
 
-        assertThat(result.getStatus()).isEqualTo("error");
+        assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.ERROR);
         assertThat(result.getMessage()).contains("未接入");
     }
 
