@@ -1,6 +1,6 @@
 # 04 · 决策记录（ADR）
 
-> 下一个编号：0018
+> 下一个编号：0020
 
 每个有取舍的决定一个文件，用 [_template.md](_template.md) 新建，文件名 `NNNN-短标题.md`，编号递增。
 
@@ -27,5 +27,7 @@
 | [ADR-0015](0015-read-parallel-write-in-order.md) | 同一轮的调用，只读的一起跑，写的按模型给出的顺序一个一个跑 | 已采纳 | 2026-11-28 |
 | [ADR-0016](0016-replace-covers-delete.md) | 删除文字就是 replace_text 换成空串，文本改动不审批 | 已采纳 | 2026-11-28 |
 | [ADR-0017](0017-repeated-failure-guide-then-stop.md) | 同样的调用失败 2 次后先拦下提示，被拦过还原样再发才结束 | 已采纳 | 2026-11-28 |
+| [ADR-0018](0018-keep-what-cannot-be-fetched-again.md) | 小压缩只清再调一次就能拿回来的结果，不做卸载 | 已被 ADR-0019 取代 | 2026-11-29 |
+| [ADR-0019](0019-session-stores-what-is-sent.md) | 会话记录存的就是发给模型的消息，小压缩改写记录、原文存档 | 已采纳 | 2026-11-29 |
 
 <!-- 新增 ADR 后在上表追加一行 -->

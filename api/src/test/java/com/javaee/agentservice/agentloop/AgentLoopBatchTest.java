@@ -8,6 +8,7 @@ import com.javaee.agentservice.model.Checkpoint;
 import com.javaee.agentservice.prompt.PromptEngineeringService;
 import com.javaee.agentservice.context.AutoCompactor;
 import com.javaee.agentservice.context.ContextManager;
+import com.javaee.agentservice.context.MicroCompactor;
 import com.javaee.agentservice.session.SessionManager;
 import com.javaee.agentservice.task.CheckpointStore;
 import com.javaee.agentservice.tool.AgentToolDefinition;
@@ -100,6 +101,10 @@ class AgentLoopBatchTest {
         contextManager = spy(new ContextManager());
         doAnswer(invocation -> new ArrayList<>()).when(contextManager).buildMessages(any());
         ReflectionTestUtils.setField(contextManager, "autoCompactor", mock(AutoCompactor.class));
+        ReflectionTestUtils.setField(contextManager, "microCompactor", mock(MicroCompactor.class));
+        ReflectionTestUtils.setField(contextManager, "sessionManager", sessionManager);
+        ReflectionTestUtils.setField(contextManager, "compactAtRatio", 0.9);
+        ReflectionTestUtils.setField(contextManager, "compactTargetRatio", 0.8);
         ReflectionTestUtils.setField(contextManager, "toolRegistry", toolRegistry);
         ReflectionTestUtils.setField(
                 contextManager, "promptEngineeringService", new PromptEngineeringService());

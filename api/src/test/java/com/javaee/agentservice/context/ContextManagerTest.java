@@ -1,13 +1,14 @@
 package com.javaee.agentservice.context;
 
+import com.javaee.agentservice.model.AgentState;
+import com.javaee.agentservice.model.StopException;
 import com.javaee.agentservice.prompt.PromptEngineeringService;
 import com.javaee.agentservice.session.SessionManager;
 import com.javaee.agentservice.session.SessionMessage;
 import com.javaee.agentservice.session.SessionSummary;
 import com.javaee.agentservice.session.SessionSummaryMapper;
 import com.javaee.agentservice.session.ToolCall;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.javaee.agentservice.model.AgentState;
+import com.javaee.agentservice.tool.AgentToolRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -18,34 +19,47 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ContextManagerTest {
 
-    private static final String BODY = "x".repeat(2000);
     private static final LocalDateTime T0 = LocalDateTime.of(2026, 1, 1, 9, 0);
-    private static final Duration A_DAY = Duration.ofDays(1).plusMillis(1);
-    private static final Duration TEN_MINUTES = Duration.ofMinutes(10);
 
     private ContextManager contextManager;
     private SessionManager sessionManager;
     private SessionSummaryMapper summaryMapper;
+    private MicroCompactor microCompactor;
+    private AutoCompactor autoCompactor;
 
     @BeforeEach
     void setUp() {
         contextManager = new ContextManager();
         sessionManager = mock(SessionManager.class);
         summaryMapper = mock(SessionSummaryMapper.class);
+        microCompactor = mock(MicroCompactor.class);
+        autoCompactor = mock(AutoCompactor.class);
 
-        ReflectionTestUtils.setField(contextManager, "objectMapper", new ObjectMapper());
         ReflectionTestUtils.setField(contextManager, "sessionManager", sessionManager);
         ReflectionTestUtils.setField(contextManager, "summaryMapper", summaryMapper);
+        ReflectionTestUtils.setField(contextManager, "microCompactor", microCompactor);
+        ReflectionTestUtils.setField(contextManager, "autoCompactor", autoCompactor);
+        ReflectionTestUtils.setField(contextManager, "toolRegistry", mock(AgentToolRegistry.class));
         ReflectionTestUtils.setField(contextManager, "promptEngineeringService", new PromptEngineeringService());
-        ReflectionTestUtils.setField(contextManager, "charsPerToken", 1.5);
+        ReflectionTestUtils.setField(contextManager, "charsPerToken", 1.0);
+        ReflectionTestUtils.setField(contextManager, "compactAtRatio", 0.9);
+        ReflectionTestUtils.setField(contextManager, "compactTargetRatio", 0.8);
+        ReflectionTestUtils.setField(contextManager, "offloadAfterMs", Duration.ofDays(1).toMillis());
     }
+
+    // ---- 拼消息数组：表里存的就是发给模型的，读出来直接用 ----
 
     /**
      * An earlier run's tool traffic stays on the chain. It used to be dropped
@@ -57,11 +71,11 @@ class ContextManagerTest {
         history(
                 user(1, "task-1", "总结这个文档"),
                 assistant(2, "task-1", "", call("call-a", "document_read")),
-                toolResult(3, "task-1", "call-a", "document_read", "{\"ok\":1}"),
+                toolResult(3, "task-1", "call-a", "{\"ok\":1}"),
                 assistant(4, "task-1", "总结如下"),
                 user(5, "task-2", "再润色一下"),
                 assistant(6, "task-2", "", call("call-b", "text_analyze")),
-                toolResult(7, "task-2", "call-b", "text_analyze", "{\"ok\":2}")
+                toolResult(7, "task-2", "call-b", "{\"ok\":2}")
         );
 
         List<ChatMessage> messages = contextManager.buildMessages(state("task-2"));
@@ -79,76 +93,17 @@ class ContextManagerTest {
         assertThat(messages.get(7)).isInstanceOf(ToolMessage.class);
     }
 
-    /**
-     * The body goes, the envelope stays. Which tool ran, on what, and how far it
-     * got costs a few dozen characters and is exactly what the model needs to
-     * fetch the rest again; dropping it would force a blind re-read.
-     */
+    /** 小压缩过的结果发的是压缩后的内容，存档的原文不发。 */
     @Test
-    void emptiesTheBodyOfAnOldLargeResultAndKeepsTheEnvelope() {
-        ReflectionTestUtils.setField(contextManager, "keepRecentResults", 0);
-        history(finishedReadThenAsk("document_read", A_DAY));
+    void sendsACompactedResultAsCompacted() {
+        SessionMessage result = toolResult(3, "task-1", "call-a", "{\"data\":{\"archived\":\"call-a\"}}");
+        result.setArchivedContent("{\"data\":{\"markdown\":\"原文\"}}");
+        history(user(1, "task-1", "问题"), assistant(2, "task-1", "", call("call-a", "document_read")), result);
 
-        String payload = onlyToolResponse(contextManager.buildMessages(state("task-2")));
-
-        assertThat(payload)
-                .doesNotContain(BODY)
-                .contains("旧的工具结果已清理")
-                .contains("\"toolName\":\"document_read\"")
-                .contains("\"status\":\"success\"");
-    }
-
-    /**
-     * Age alone empties nothing. Somebody four hours into one sitting is still
-     * on the same problem, and the result they read first is still the evidence.
-     */
-    @Test
-    void leavesEverythingWholeInASessionWorkedStraightThrough() {
-        ReflectionTestUtils.setField(contextManager, "keepRecentResults", 0);
-        List<SessionMessage> rows =
-                new ArrayList<>(List.of(finishedReadThenAsk("document_read", TEN_MINUTES)));
-        LocalDateTime at = rows.get(rows.size() - 1).getCreateTime();
-        for (int i = 0; i < 24; i++) {
-            at = at.plus(TEN_MINUTES);
-            rows.add(at(user(6 + i, "task-2", "接着改"), at));
-        }
-        history(rows.toArray(new SessionMessage[0]));
-
-        assertThat(onlyToolResponse(contextManager.buildMessages(state("task-2"))))
-                .contains(BODY);
-    }
-
-    /** Whatever else is true of it, a recent result is left alone. */
-    @Test
-    void leavesRecentResultsWholeHoweverOldTheirRunIs() {
-        history(finishedReadThenAsk("document_read", A_DAY));
-
-        assertThat(onlyToolResponse(contextManager.buildMessages(state("task-2"))))
-                .contains(BODY);
-    }
-
-    /**
-     * Times are compared between two recorded values — adjacent rows' create
-     * times — so the same history always builds the same chain, whenever it is
-     * built.
-     */
-    @Test
-    void leavesAFinishedRunsResultsWholeUntilTheUserHasBeenAway() {
-        ReflectionTestUtils.setField(contextManager, "keepRecentResults", 0);
-        history(finishedReadThenAsk("document_read", TEN_MINUTES));
-
-        assertThat(onlyToolResponse(contextManager.buildMessages(state("task-2"))))
-                .contains(BODY);
-    }
-
-    /** What the user said cannot be fetched again; asking twice is not a retry. */
-    @Test
-    void neverEmptiesAnAnswerTheUserGave() {
-        ReflectionTestUtils.setField(contextManager, "keepRecentResults", 0);
-        history(finishedReadThenAsk("ask_user", A_DAY));
-
-        assertThat(onlyToolResponse(contextManager.buildMessages(state("task-2"))))
-                .contains(BODY);
+        assertThat(contextManager.buildMessages(state("task-1")))
+                .filteredOn(ToolMessage.class::isInstance)
+                .singleElement()
+                .satisfies(message -> assertThat(message.content()).isEqualTo("{\"data\":{\"archived\":\"call-a\"}}"));
     }
 
     /**
@@ -212,7 +167,7 @@ class ContextManagerTest {
         history(
                 user(1, "task-1", "问题"),
                 asked,
-                toolResult(3, "task-1", "call-a", "document_read", "{}")
+                toolResult(3, "task-1", "call-a", "{}")
         );
 
         List<ChatMessage> messages = contextManager.buildMessages(state("task-1"));
@@ -221,6 +176,23 @@ class ContextManagerTest {
                 .singleElement()
                 .satisfies(message -> assertThat(((AssistantMessage) message).reasoning())
                         .isEqualTo("先读一下文档"));
+    }
+
+    /**
+     * A response whose call is not on the chain — folded into the summary while
+     * another task in the session was still writing — is dropped: the protocol
+     * rejects a tool response nothing asked for.
+     */
+    @Test
+    void dropsAnOrphanToolResponseRatherThanBuildingAnInvalidChain() {
+        history(
+                user(1, "task-1", "问题"),
+                toolResult(2, "task-1", "call-ghost", "{}")
+        );
+
+        List<ChatMessage> messages = contextManager.buildMessages(state("task-1"));
+
+        assertThat(messages).noneMatch(ToolMessage.class::isInstance);
     }
 
     @Test
@@ -250,21 +222,79 @@ class ContextManagerTest {
         assertThat(contextManager.pendingToolCalls(messages)).isEmpty();
     }
 
+    // ---- 什么时候压缩 ----
+
+    /** 用户离开超过一天再回来：前缀缓存早就冷了，新任务开始时先做一次小压缩。 */
+    @Test
+    void compactsOnceWhenTheUserComesBackAfterABreak() {
+        history(user(1, "task-2", "回来了"));
+        when(sessionManager.lastMessageTimeBefore("session-1", "task-2"))
+                .thenReturn(LocalDateTime.now().minusDays(2));
+
+        contextManager.prepare(state("task-2"));
+
+        verify(microCompactor).compact(any());
+        verify(autoCompactor, never()).compact(any());
+    }
+
+    /** 连着干活、链也没满：不动消息，前缀缓存才稳定。 */
+    @Test
+    void leavesTheChainAloneOtherwise() {
+        history(user(1, "task-2", "接着改"));
+        when(sessionManager.lastMessageTimeBefore("session-1", "task-2"))
+                .thenReturn(LocalDateTime.now().minusMinutes(10));
+
+        contextManager.prepare(state("task-2"));
+
+        verify(microCompactor, never()).compact(any());
+        verify(autoCompactor, never()).compact(any());
+    }
+
+    /** 到了窗口的 90% 先小压缩；压到 80% 以下就够了，不再大压缩。 */
+    @Test
+    void compactsSmallFirstAndStopsThereWhenThatLeavesRoom() {
+        // 系统提示词 20 字，加上用户消息 80 字：100 token，窗口 110 的 90% 是 99
+        history(user(1, "task-1", "长".repeat(80)));
+        window(110);
+        doAnswer(invocation -> {
+            history(user(1, "task-1", "短"));
+            return null;
+        }).when(microCompactor).compact(any());
+
+        contextManager.prepare(state("task-1"));
+
+        verify(microCompactor).compact(any());
+        verify(autoCompactor, never()).compact(any());
+    }
+
     /**
-     * A response whose call is not on the chain — folded into the summary while
-     * another task in the session was still writing — is dropped: the protocol
-     * rejects a tool response nothing asked for.
+     * 小压缩之后还超过 80%，接着大压缩：小压缩要留出余量，不然下一轮又会超、每轮改写消息。
+     * 大压缩没有可折的、但还放得下，就照常往下跑。
      */
     @Test
-    void dropsAnOrphanToolResponseRatherThanBuildingAnInvalidChain() {
-        history(
-                user(1, "task-1", "问题"),
-                toolResult(2, "task-1", "call-ghost", "document_read", "{}")
-        );
+    void foldsWhenSmallCompactionLeavesTooLittleRoomAndCarriesOnIfItStillFits() {
+        history(user(1, "task-1", "长".repeat(80)));
+        window(110);
 
-        List<ChatMessage> messages = contextManager.buildMessages(state("task-1"));
+        contextManager.prepare(state("task-1"));
 
-        assertThat(messages).noneMatch(ToolMessage.class::isInstance);
+        var order = inOrder(microCompactor, autoCompactor);
+        order.verify(microCompactor).compact(any());
+        order.verify(autoCompactor).compact(any());
+    }
+
+    /** 两种压缩都做了还放不下，这次运行只能结束。 */
+    @Test
+    void endsTheRunWhenTheChainStillDoesNotFit() {
+        history(user(1, "task-1", "长".repeat(200)));
+        window(110);
+
+        assertThatThrownBy(() -> contextManager.prepare(state("task-1")))
+                .isInstanceOf(StopException.class);
+    }
+
+    private void window(long tokens) {
+        ReflectionTestUtils.setField(contextManager, "contextWindowTokens", tokens);
     }
 
     private void fold(String text, long coveredTo) {
@@ -287,34 +317,6 @@ class ContextManagerTest {
                 });
     }
 
-    /**
-     * task-1 reads something big and answers; task-2 opens {@code gap} later.
-     * The gap the rule measures is between two recorded create times.
-     */
-    private SessionMessage[] finishedReadThenAsk(String tool, Duration gap) {
-        SessionMessage answered = assistant(4, "task-1", "总结如下");
-        return new SessionMessage[]{
-                user(1, "task-1", "总结这个文档"),
-                assistant(2, "task-1", "", call("call-a", tool)),
-                toolResult(3, "task-1", "call-a", tool,
-                        "{\"toolName\":\"" + tool + "\",\"status\":\"success\",\"data\":{"
-                                + "\"markdown\":\"" + BODY + "\","
-                                + "\"documentId\":\"doc-1\",\"to\":50}}"),
-                answered,
-                at(user(5, "task-2", "再润色一下"), answered.getCreateTime().plus(gap))
-        };
-    }
-
-    private String onlyToolResponse(List<ChatMessage> messages) {
-        return messages.stream()
-                .filter(ToolMessage.class::isInstance)
-                .map(ChatMessage::content)
-                .reduce((first, second) -> {
-                    throw new IllegalStateException("expected exactly one tool response");
-                })
-                .orElseThrow();
-    }
-
     private SessionMessage user(long id, String taskId, String content) {
         SessionMessage message = row(id, taskId, "user");
         message.setContent(content);
@@ -322,18 +324,16 @@ class ContextManagerTest {
     }
 
     private SessionMessage assistant(long id, String taskId, String content,
-                                          ToolCall... calls) {
+                                     ToolCall... calls) {
         SessionMessage message = row(id, taskId, "assistant");
         message.setContent(content);
         message.setToolCalls(calls.length == 0 ? null : List.of(calls));
         return message;
     }
 
-    private SessionMessage toolResult(long id, String taskId, String toolCallId,
-                                           String toolName, String content) {
+    private SessionMessage toolResult(long id, String taskId, String toolCallId, String content) {
         SessionMessage message = row(id, taskId, "tool");
         message.setToolCallId(toolCallId);
-        message.setToolName(toolName);
         message.setContent(content);
         return message;
     }
@@ -345,11 +345,6 @@ class ContextManagerTest {
         message.setTaskId(taskId);
         message.setRole(role);
         message.setCreateTime(T0.plusSeconds(id));
-        return message;
-    }
-
-    private SessionMessage at(SessionMessage message, LocalDateTime createTime) {
-        message.setCreateTime(createTime);
         return message;
     }
 

@@ -10,7 +10,7 @@
 | F-02 | AI 文档处理 | 文档版本列表与恢复 | ✅ | [spec](specs/F-02-version-history.md)：版本正文存 MinIO，恢复经协同服务 `/ai/overwrite` 整篇替换 |
 | F-03 | 文档编辑 | 富文本编辑器：Markdown 内容的显示与编辑（TipTap），多人实时协同（Yjs + Hocuspocus） | ✅ | `web/src/editor/`、`collab-server/`；[spec](specs/F-03-markdown.md)、ADR-0004 |
 | F-04 | 对话 | 会话与消息持久化、多轮对话 | ✅ | |
-| F-05 | 对话 | 上下文清理与自动压缩 | ✅ | `AutoCompactor`、`ContextManager` |
+| F-05 | 对话 | 上下文清理与自动压缩 | ✅ | `AutoCompactor`、`ContextManager`；[spec](specs/F-05-context.md)：会话记录存的就是发给模型的消息，长结果按轮分三档小压缩、原文存档，`tool_result_read` 读回（ADR-0019） |
 | F-06 | 对话 | 长期记忆（remember / forget） | ✅ | |
 | F-07 | Agent 执行 | ReAct 循环、同批工具并发执行 | ✅ | `AgentLoop` 只做循环控制，五步见 [ADR-0007](../04-adr/0007-agent-loop-five-steps.md)；模型经 openai-java 调用，可选 DeepSeek（直连）、Qwen（百炼）、GPT，清单在 `application.yml` 的 `ai.models`，见 [ADR-0008](../04-adr/0008-openai-java-deepseek.md) |
 | F-08 | Agent 执行 | 任务在进程内并发执行，发消息直接返回 SSE 进度流，断线可接上 | ✅ | 已上线；模型输出流式，工具调用一收完整就执行（[ADR-0011](../04-adr/0011-stream-and-start-tools-early.md)）；[spec](specs/F-08-task-execution-and-progress.md) |

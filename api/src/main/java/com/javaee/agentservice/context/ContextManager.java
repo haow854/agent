@@ -5,8 +5,6 @@ import com.javaee.agentservice.session.SessionMessage;
 import com.javaee.agentservice.session.SessionSummary;
 import com.javaee.agentservice.session.SessionSummaryMapper;
 import com.javaee.agentservice.session.ToolCall;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.javaee.agentservice.model.AgentState;
 import com.javaee.agentservice.model.StopException;
 import com.javaee.agentservice.model.StopReason;
@@ -28,21 +26,10 @@ import java.util.Set;
 /**
  * Assembles the message chain one model call is given.
  *
- * <p>Storage is one table; layering happens here. Which messages a call should
- * see is a policy re-decided every turn, so it is derived from the shape of the
- * rows rather than from a flag written when they were stored.</p>
- *
- * <p>Nothing is ever removed, only emptied: a tool call keeps its matching
- * response, in order, with the same id, because the protocol requires it. What
- * a response loses is its {@code data} — never the envelope, which says which
- * tool ran and whether it worked.</p>
- *
- * <p>A result is emptied once the user has been away since: the history has a
- * gap wide enough to say they stopped, and the result is on the far side of the
- * last one. Times come off the rows, never the clock at assembly — each round
- * has to rebuild the chain the previous round sent, or the prefix the provider
- * cached is lost. A session worked
- * straight through empties nothing; size is {@link AutoCompactor}'s job.</p>
+ * <p>The session's messages are stored as the model is sent them: compaction
+ * rewrites the rows ({@link MicroCompactor}) or folds them into a summary
+ * ({@link AutoCompactor}), so assembly is a plain read. Between two compactions
+ * every round reads the same chain, and the prefix the provider cached holds.</p>
  *
  * <p>Prior conversation arrives as real turns rather than as a transcript
  * rendered into one message. The system prompt, with the task's workspace and
@@ -57,13 +44,13 @@ public class ContextManager {
     private static final Logger log = LoggerFactory.getLogger(ContextManager.class);
 
     @Autowired
-    private ObjectMapper objectMapper;
-
-    @Autowired
     private SessionManager sessionManager;
 
     @Autowired
     private SessionSummaryMapper summaryMapper;
+
+    @Autowired
+    private MicroCompactor microCompactor;
 
     @Autowired
     private AutoCompactor autoCompactor;
@@ -77,23 +64,20 @@ public class ContextManager {
     @Value("${ai.agent.context-window-tokens:1000000}")
     private long contextWindowTokens = 1_000_000L;
 
-    @Value("${ai.agent.auto-compact-at-ratio:0.9}")
-    private double autoCompactAtRatio = 0.9;
-
     @Value("${ai.agent.chars-per-token:1.5}")
     private double charsPerToken = 1.5;
 
-    /** Recent results stay whole whatever their size, so a run still paging
-     * through one document never loses the front of it. */
-    @Value("${ai.agent.microcompact-keep-recent-results:10}")
-    private int keepRecentResults = 10;
+    /** 链到窗口的这个比例就压缩 */
+    @Value("${ai.agent.compact-at-ratio}")
+    private double compactAtRatio;
 
-    /** How long after a run ends its evidence becomes disposable. Measured
-     * between two recorded times, never against the clock at assembly. */
-    @Value("${ai.agent.microcompact-after-ms:86400000}")
-    private long microcompactAfterMs = 86_400_000L;
+    /** 小压缩要压到这个比例以下，压不到就接着大压缩 */
+    @Value("${ai.agent.compact-target-ratio}")
+    private double compactTargetRatio;
 
-    private static final String CLEARED = "[旧的工具结果已清理，需要时重新调用]";
+    /** 用户离开这么久再回来，新任务开始时先做一次小压缩 */
+    @Value("${ai.agent.offload-after-ms}")
+    private long offloadAfterMs;
 
     /**
      * 第 1 步准备好的上下文：这一轮发给模型的消息链和工具。
@@ -108,26 +92,39 @@ public class ContextManager {
     /**
      * 第 1 步：准备这一轮发给模型的上下文。
      *
-     * <p>每轮都从会话记录重建消息链。链超过窗口的一定比例，就把当前任务之前的轮次
-     * 折成摘要再重建；折不动了，这次运行只能结束。</p>
+     * <p>压缩只在两种时候做：用户离开一段时间后回来的第一轮，这时前缀缓存早就冷了；链涨到
+     * 窗口的 {@code compactAtRatio}，不压就快放不下了。其余时候不动消息，前缀缓存才稳定。</p>
      *
      * <p>预算用完的那一轮不给工具，并在链尾说明原因：系统提示词里承诺过的工具突然不见，
      * 模型会当成故障。</p>
      *
-     * @throws StopException 折成摘要之后还是放不进窗口
+     * @throws StopException 压缩之后还是放不进窗口
      */
     public Context prepare(AgentState state) {
+        if (state.getBudget().iterationsUsed() == 0) {
+            LocalDateTime lastSeen = sessionManager.lastMessageTimeBefore(state.getSessionId(), state.getTaskId());
+            if (lastSeen != null && Duration.between(lastSeen, LocalDateTime.now()).toMillis() > offloadAfterMs) {
+                microCompactor.compact(state);
+            }
+        }
+
         List<ChatMessage> messages = buildMessages(state);
         // Measured on the chain about to be sent, which is the only moment its
         // size is known. A run's cumulative spend says nothing about whether
         // this one request fits.
-        if (estimateTokens(messages) > contextWindowTokens * autoCompactAtRatio) {
-            if (!autoCompactor.compact(state)) {
+        if (estimateTokens(messages) > contextWindowTokens * compactAtRatio) {
+            microCompactor.compact(state);
+            messages = buildMessages(state);
+            // 小压缩要留出余量：刚好压到线下一点，下一轮又会超，每轮改写消息、缓存每轮失效
+            if (estimateTokens(messages) > contextWindowTokens * compactTargetRatio && autoCompactor.compact(state)) {
+                messages = buildMessages(state);
+            }
+            if (estimateTokens(messages) > contextWindowTokens) {
                 throw new StopException(StopReason.CONTEXT_EXHAUSTED,
                         "chain does not fit the context window: " + state.getTaskId());
             }
-            messages = buildMessages(state);
         }
+
         if (state.budgetExhausted()) {
             messages.add(new UserMessage(promptEngineeringService.budgetExhaustedInstruction()));
             return new Context(messages, List.of(), true);
@@ -167,8 +164,9 @@ public class ContextManager {
      * is not stored with the messages, so changing it never rewrites history and
      * a session of several tasks still has one system turn.</p>
      *
-     * <p>The read starts where the summary stops. What a fold covers is never
-     * fetched and then skipped — the summary stands in for it.</p>
+     * <p>The read starts where the summary stops. What a fold covers stays in
+     * the table for the chat history, but is never sent — the summary stands in
+     * for it.</p>
      */
     public List<ChatMessage> buildMessages(AgentState state) {
         List<ChatMessage> messages = new ArrayList<>();
@@ -183,14 +181,7 @@ public class ContextManager {
                 state.getSessionId(),
                 summary == null ? null : summary.getCoveredTo() + 1);
 
-        String currentTaskId = state.getTaskId();
-        LocalDateTime resumedAt = resumedAfterBreak(history);
-        Set<Long> emptied = resumedAt == null
-                ? Set.of()
-                : microcompact(history, currentTaskId, resumedAt);
-
         Set<String> declaredCalls = new HashSet<>();
-
         for (SessionMessage message : history) {
             switch (message.getRole()) {
                 case "user" -> messages.add(new UserMessage(
@@ -219,73 +210,13 @@ public class ContextManager {
                                 message.getToolCallId(), state.getSessionId());
                         continue;
                     }
-                    String content = emptied.contains(message.getId())
-                            ? withoutBody(message.getContent())
-                            : message.getContent();
-                    messages.add(new ToolMessage(message.getToolCallId(), content));
+                    messages.add(new ToolMessage(message.getToolCallId(), message.getContent()));
                 }
                 default -> throw new IllegalStateException(
                         "Unsupported history role: " + message.getRole());
             }
         }
         return messages;
-    }
-
-    /** 用户最后一次久别之后第一条记录的时刻；一次都没断过返回 null。 */
-    private LocalDateTime resumedAfterBreak(List<SessionMessage> history) {
-        LocalDateTime resumedAt = null;
-        LocalDateTime previous = null;
-        for (SessionMessage message : history) {
-            LocalDateTime at = message.getCreateTime();
-            if (at == null) {
-                continue;
-            }
-            if (previous != null
-                    && Duration.between(previous, at).toMillis() > microcompactAfterMs) {
-                resumedAt = at;
-            }
-            previous = at;
-        }
-        return resumedAt;
-    }
-
-    /** {@code resumedAt} 之前的工具结果只留信封，最后 N 条除外。 */
-    private Set<Long> microcompact(List<SessionMessage> history,
-                                       String currentTaskId,
-                                       LocalDateTime resumedAt) {
-        List<SessionMessage> responses = history.stream()
-                .filter(message -> "tool".equals(message.getRole()))
-                .toList();
-
-        Set<Long> emptiable = new HashSet<>();
-        for (int i = 0; i < responses.size() - keepRecentResults; i++) {
-            SessionMessage message = responses.get(i);
-            if (currentTaskId.equals(message.getTaskId())
-                    // 用户原话不能重放，重跑等于再问一次用户。
-                    || "ask_user".equals(message.getToolName())
-                    || message.getContent() == null
-                    || message.getCreateTime() == null
-                    || !message.getCreateTime().isBefore(resumedAt)) {
-                continue;
-            }
-            emptiable.add(message.getId());
-        }
-        return emptiable;
-    }
-
-    /**
-     * The same payload with all of {@code data} replaced by a placeholder. The
-     * envelope — tool name, status, message — stays, so the model still sees
-     * which tool ran and whether it worked.
-     */
-    private String withoutBody(String payload) {
-        try {
-            ObjectNode root = (ObjectNode) objectMapper.readTree(payload);
-            root.put("data", CLEARED);
-            return objectMapper.writeValueAsString(root);
-        } catch (Exception e) {
-            return payload;
-        }
     }
 
     /**
@@ -313,5 +244,4 @@ public class ContextManager {
         }
         return List.of();
     }
-
 }

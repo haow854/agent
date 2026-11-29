@@ -44,7 +44,7 @@ class ReplaceTextToolTest {
         AgentToolResult result = replace("下滑 3%", "小幅回调 3%");
 
         assertThat(result.getStatus()).isEqualTo(AgentToolResult.Status.SUCCESS);
-        assertThat(result.getData()).containsEntry("replaced", "下滑 3%");
+        assertThat(result.getData()).containsOnlyKeys("documentId");
     }
 
     /** 删除就是替换成空串，不用审批。 */

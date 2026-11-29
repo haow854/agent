@@ -317,7 +317,8 @@ const server = new Server({
 
         if (url.pathname === '/ai/read') {
           const offset = Number(params.offset) || 1
-          const limit = Math.min(Number(params.limit) || 200, 500)
+          // 不设上限：document_read 和手动保存的快照都要整篇，分段由后端按字数做
+          const limit = Number(params.limit) || 200
           const view = await withDocument(documentId, token, d => readMarkdown(d, offset, limit))
           return send(200, { ...view, title: meta?.title })
         }

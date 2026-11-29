@@ -23,7 +23,11 @@ public class SessionMessage {
 
     private String role;
 
+    /** 发给模型的内容：工具结果被小压缩过就是压缩后的样子 */
     private String content;
+
+    /** 工具结果被小压缩之前的原文，没压缩过就是 null；tool_result_read 从这里读 */
+    private String archivedContent;
 
     /** 助手消息的推理过程，之后的请求要原样传回模型 */
     private String reasoning;

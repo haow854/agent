@@ -11,7 +11,6 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -47,20 +46,17 @@ public class ReplaceTextTool implements AgentTool<ReplaceTextArgs> {
     @Override
     public AgentToolResult execute(ReplaceTextArgs args, AgentState state) {
         String documentId = args.documentId();
-        String oldText = args.old();
-        String newText = args.newText();
         documentService.assertCanWrite(documentId, state.getUserId());
 
         Map<String, Object> result = collab.replace(
-                documentId, state.getUserId(), oldText, newText);
+                documentId, state.getUserId(), args.old(), args.newText());
         if (result.get("error") != null) {
             return AgentToolResult.error("replace_text", String.valueOf(result.get("error")));
         }
 
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("documentId", documentId);
-        data.put("replaced", oldText);
-        return AgentToolResult.success("replace_text", "文档已更新: " + documentId, data);
+        // 不回显原文：调用参数里已经有了，整节替换时很长，之后每轮都要重发
+        return AgentToolResult.success("replace_text", "文档已更新: " + documentId,
+                Map.of("documentId", documentId));
     }
 }
 

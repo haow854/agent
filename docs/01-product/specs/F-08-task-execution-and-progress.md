@@ -51,6 +51,7 @@
     - `model_delta`：模型输出的一个分片，`{kind, text}`，`kind` 是 `reasoning`（推理）或 `text`（正文）。
     - `tool_call`：一个工具调用收完整、开始执行，`{toolCallId, toolName, arguments}`。
     - `step_tool`：一个工具调用执行完，`{toolCallId, toolName, status, message}`。需要用户批准或回答的调用不发，它们在 `task_waiting_user` 里。
+    - `context_usage`：主循环每调一次模型发一次，`{tokens, window}`。见下面的「上下文用量」。
   - 结束：`task_finished`、`task_waiting_user`、`task_cancelled`，数据是完整的任务响应。
 - **游标**：放在 `Last-Event-ID` 请求头里，或者查询参数 `after` 里。
   - 游标属于当前这次运行：只发游标之后的事件。
@@ -93,6 +94,18 @@
 - 用 `@microsoft/fetch-event-source` 读流，每次连接都取当前的访问令牌，收到结束事件后断开。
 - 页面加载时，如果会话的 `lastTaskId` 还在运行，就用 GET 接上。
 - 删除 `asyncJob.js`、`agentProgress.js`、`@stomp/stompjs`，以及按任务原文认领 taskId 的那段逻辑；vite 和 nginx 去掉 `/ws`。
+
+### 上下文用量（T-066）
+
+- **量的是什么**：最近一次调模型时，接口返回的输入加输出 token，是实际用量，不是估算。也就是这一轮之后，会话的上下文大约有多大。`window` 是上下文窗口 `ai.agent.context-window-tokens`，目前全局一个值，按模型配置在 T-040。
+- **后端**：
+  - `ModelCaller` 每次调完模型，把这个数记进运行状态（随 checkpoint 保存），并推一个 `context_usage`；
+  - 任务响应带 `contextTokens`、`contextWindow`；
+  - 子 Agent 的调用不算，它的上下文是自己的。
+- **前端**：聊天输入框上方显示"上下文 12.3k / 1M · 1%"。
+  - 运行中按 `context_usage` 更新；
+  - 打开会话时，用最后一个任务的响应（页面加载时本来就会取它，用来判断要不要接上进度流）；
+  - 新会话不显示。
 
 ### 删除
 

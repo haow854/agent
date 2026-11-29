@@ -146,6 +146,33 @@ public class SessionManager {
                 .orderByAsc(SessionMessage::getId));
     }
 
+    /** 这个会话里某次工具调用的结果，没有就是 null。 */
+    public SessionMessage findToolResult(String sessionId, String toolCallId) {
+        return messageMapper.selectOne(new LambdaQueryWrapper<SessionMessage>()
+                .eq(SessionMessage::getSessionId, sessionId)
+                .eq(SessionMessage::getRole, "tool")
+                .eq(SessionMessage::getToolCallId, toolCallId));
+    }
+
+    /** 这个会话里别的任务写的最后一条消息的时间，没有就是 null。 */
+    public LocalDateTime lastMessageTimeBefore(String sessionId, String taskId) {
+        SessionMessage last = messageMapper.selectOne(new LambdaQueryWrapper<SessionMessage>()
+                .eq(SessionMessage::getSessionId, sessionId)
+                .ne(SessionMessage::getTaskId, taskId)
+                .orderByDesc(SessionMessage::getId)
+                .last("LIMIT 1"));
+        return last == null ? null : last.getCreateTime();
+    }
+
+    /** 小压缩改写一条工具结果：发给模型的内容换成压缩后的，原文存进存档列。 */
+    public void compactToolResult(Long messageId, String content, String archivedContent) {
+        SessionMessage message = new SessionMessage();
+        message.setId(messageId);
+        message.setContent(content);
+        message.setArchivedContent(archivedContent);
+        messageMapper.updateById(message);
+    }
+
     public List<Map<String, Object>> getHistoryForUser(String sessionId, Long userId) {
         assertOwner(sessionId, userId);
         return getHistoryFrom(sessionId, null).stream().map(this::toChatItem).toList();

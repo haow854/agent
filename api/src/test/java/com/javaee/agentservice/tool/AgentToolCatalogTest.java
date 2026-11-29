@@ -39,6 +39,7 @@ class AgentToolCatalogTest {
                         "replace_text",
                         "subagent",
                         "text_analyze",
+                        "tool_result_read",
                         "web_fetch",
                         "web_search");
 
@@ -71,7 +72,7 @@ class AgentToolCatalogTest {
                 .filteredOn(AgentToolDefinition::isReadOnly)
                 .extracting(AgentToolDefinition::getName)
                 .containsExactly("ask_user", "document_list", "document_read", "document_version_list",
-                        "subagent", "text_analyze", "web_fetch", "web_search");
+                        "subagent", "text_analyze", "tool_result_read", "web_fetch", "web_search");
     }
 
     /** 参数的范围和枚举值来自各个工具自己的参数 record。 */

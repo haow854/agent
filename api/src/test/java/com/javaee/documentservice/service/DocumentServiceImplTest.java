@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -192,7 +193,6 @@ class DocumentServiceImplTest {
         Document document = document("doc-4", 1L, "owner-bucket", "document-content/doc-4.txt");
         when(documentMapper.selectById("doc-4")).thenReturn(document);
         doNothing().when(documentAccessService).assertCanWrite(document, 2L);
-        when(documentContentService.getContent("doc-4", "owner-bucket")).thenReturn("before");
 
         DocumentUpdateDTO dto = new DocumentUpdateDTO();
         dto.setContent("");
@@ -206,10 +206,10 @@ class DocumentServiceImplTest {
     }
 
     /**
-     * 协同服务停止编辑 2 秒后就回存一次。每次都建版本的话，版本表会按打字速度增长。
+     * 协同服务停止编辑 2 秒后就回存一次。每次都建版本、加版本号的话，版本表和版本号都会按打字速度增长。
      */
     @Test
-    void autosaveFromTheCollabServerDoesNotCreateAHistoryVersion() {
+    void autosaveFromTheCollabServerKeepsTheVersionNumber() {
         Document document = document("doc-5", 1L, "owner-bucket", "document-content/doc-5.txt");
         when(documentMapper.selectById("doc-5")).thenReturn(document);
 
@@ -217,31 +217,51 @@ class DocumentServiceImplTest {
         dto.setContent("<p>正在打字</p>");
         dto.setAutosave(true);
 
-        documentService.update("doc-5", dto, 1L);
+        DocumentVO vo = documentService.update("doc-5", dto, 1L);
 
         verify(documentVersionMapper, never()).insert(any(DocumentVersion.class));
         verify(documentContentService).updateContent("doc-5", "owner-bucket", "<p>正在打字</p>");
+        assertThat(vo.getVersion()).isEqualTo(1);
     }
 
-    /** 手动保存照旧建版本——省掉的只是自动回存那条路。 */
+    /** 手动保存把版本号加一，用加完的号存这一刻的内容，版本列表里的号和文档的号对得上。 */
     @Test
-    void manualSaveStillCreatesAHistoryVersion() {
+    void manualSaveCreatesTheNextVersion() {
         Document document = document("doc-6", 1L, "owner-bucket", "document-content/doc-6.txt");
         when(documentMapper.selectById("doc-6")).thenReturn(document);
-        when(documentContentService.getContent("doc-6", "owner-bucket")).thenReturn("<p>旧内容</p>");
 
         DocumentUpdateDTO dto = new DocumentUpdateDTO();
         dto.setContent("<p>新内容</p>");
 
-        documentService.update("doc-6", dto, 1L);
+        DocumentVO vo = documentService.update("doc-6", dto, 1L);
 
         ArgumentCaptor<DocumentVersion> saved = ArgumentCaptor.forClass(DocumentVersion.class);
         InOrder order = inOrder(documentContentService, documentVersionMapper);
         order.verify(documentContentService).saveVersionContent(
-                eq("doc-6"), any(String.class), eq("owner-bucket"), eq("<p>旧内容</p>"));
+                eq("doc-6"), any(String.class), eq("owner-bucket"), eq("<p>新内容</p>"));
         order.verify(documentVersionMapper).insert(saved.capture());
         assertThat(saved.getValue().getId()).isNotBlank();
-        verify(documentContentService).saveVersionContent("doc-6", saved.getValue().getId(), "owner-bucket", "<p>旧内容</p>");
+        assertThat(saved.getValue().getVersionNumber()).isEqualTo(2);
+        assertThat(vo.getVersion()).isEqualTo(2);
+        verify(documentContentService).saveVersionContent("doc-6", saved.getValue().getId(), "owner-bucket", "<p>新内容</p>");
+    }
+
+    /** 编辑器的保存只带标题。快照读协同服务里的内容，最后 2 秒还没回存的改动也要在里面。 */
+    @Test
+    void manualSaveWithoutContentSnapshotsWhatTheCollabServerHolds() {
+        Document document = document("doc-12", 1L, "owner-bucket", "document-content/doc-12.md");
+        when(documentMapper.selectById("doc-12")).thenReturn(document);
+        when(collab.read("doc-12", 1L, 1, Integer.MAX_VALUE)).thenReturn(Map.of("markdown", "# 刚打完的字"));
+
+        DocumentUpdateDTO dto = new DocumentUpdateDTO();
+        dto.setTitle("新标题");
+
+        documentService.update("doc-12", dto, 1L);
+
+        verify(documentContentService).saveVersionContent(
+                eq("doc-12"), any(String.class), eq("owner-bucket"), eq("# 刚打完的字"));
+        verify(documentContentService, never()).getContent(any(String.class), any(String.class));
+        verify(documentContentService, never()).updateContent(any(String.class), any(String.class), any(String.class));
     }
 
     /** 版本正文写不进对象存储时不留版本记录，不会有一条读不出正文的版本。 */
@@ -249,9 +269,8 @@ class DocumentServiceImplTest {
     void noVersionRecordWhenItsContentCannotBeStored() {
         Document document = document("doc-11", 1L, "owner-bucket", "document-content/doc-11.md");
         when(documentMapper.selectById("doc-11")).thenReturn(document);
-        when(documentContentService.getContent("doc-11", "owner-bucket")).thenReturn("旧内容");
         doThrow(new BusinessException("版本正文保存失败: timeout")).when(documentContentService)
-                .saveVersionContent(eq("doc-11"), any(String.class), eq("owner-bucket"), eq("旧内容"));
+                .saveVersionContent(eq("doc-11"), any(String.class), eq("owner-bucket"), eq("新内容"));
 
         DocumentUpdateDTO dto = new DocumentUpdateDTO();
         dto.setContent("新内容");
@@ -287,7 +306,7 @@ class DocumentServiceImplTest {
         assertThat(documentService.getYdocState("doc-8", 1L)).isNull();
     }
 
-    /** 恢复经协同服务替换正文；恢复前的内容以协同服务里的为准，存成历史版本。 */
+    /** 恢复经协同服务替换正文；恢复前的内容以协同服务里的为准，存成下一个版本，版本号只加一。 */
     @Test
     void restoreWritesThroughTheCollabServerAndKeepsWhatItReplaced() {
         Document document = document("doc-7", 1L, "owner-bucket", "document-content/doc-7.md");
@@ -302,8 +321,8 @@ class DocumentServiceImplTest {
         ArgumentCaptor<DocumentVersion> saved = ArgumentCaptor.forClass(DocumentVersion.class);
         verify(documentVersionMapper).insert(saved.capture());
         verify(documentContentService).saveVersionContent("doc-7", saved.getValue().getId(), "owner-bucket", "# 恢复前");
-        assertThat(saved.getValue().getVersionNumber()).isEqualTo(5);
-        assertThat(saved.getValue().getChangeLog()).isEqualTo("恢复到版本1");
+        assertThat(saved.getValue().getVersionNumber()).isEqualTo(6);
+        assertThat(saved.getValue().getChangeLog()).isEqualTo("恢复版本 1 之前的内容");
         verify(documentContentService, never()).updateContent(any(String.class), any(String.class), any(String.class));
         assertThat(restored.getTitle()).isEqualTo("原标题");
         assertThat(restored.getContent()).isEqualTo("# 原文");

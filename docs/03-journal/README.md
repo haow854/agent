@@ -8,6 +8,9 @@
 
 <!-- 新日志加在最上面 -->
 
+- [2026-11-29 · 版本号只在存版本时加一](2026-11-29-version-number.md)
+- [2026-11-29 · 会话记录存的就是发给模型的消息](2026-11-29-session-stores-what-is-sent.md)
+- [2026-11-29 · 小压缩只清能重新拿到的；对照第四次会议](2026-11-29-microcompact-recallable-only.md)
 - [2026-11-28 · 重复失败先拦下提示，再结束](2026-11-28-repeated-failure-guide.md)
 - [2026-11-28 · 删除文字并进 replace_text；结果和读取上限调小](2026-11-28-replace-covers-delete.md)
 - [2026-11-28 · 工具调用读并行、写排队](2026-11-28-tool-ordering.md)

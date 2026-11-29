@@ -36,6 +36,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -138,7 +139,7 @@ public class DocumentServiceImpl implements DocumentService {
             documentContentService.saveContent(document.getId(), bucket, markdown);
             document.setSummary(DocumentParserUtil.getSummary(markdown, 200));
             documentMapper.updateById(document);
-            saveVersion(document, "初始版本", markdown);
+            saveVersion(document, document.getVersion(), "初始版本", markdown);
         } catch (RuntimeException e) {
             log.error("文档内容落库失败，回滚这次创建: documentId={}", document.getId(), e);
             quietly(() -> documentMapper.deleteById(document.getId()));
@@ -208,14 +209,7 @@ public class DocumentServiceImpl implements DocumentService {
             throw new BusinessException("文档不存在");
         }
 
-        // 获取当前内容用于保存版本
         documentAccessService.assertCanWrite(document, userId);
-
-        // 协同的自动回存不建版本：2 秒一次的防抖回存会把版本表按打字速度撑爆
-        if (!dto.isAutosave()) {
-            String currentContent = documentContentService.getContent(id, storageBucketName(document));
-            saveVersion(document, dto.getChangeLog(), currentContent);
-        }
 
         if (dto.getTitle() != null && !dto.getTitle().isBlank()) {
             document.setTitle(dto.getTitle());
@@ -226,18 +220,31 @@ public class DocumentServiceImpl implements DocumentService {
         if (dto.getTags() != null) {
             document.setTags(convertListToJson(dto.getTags()));
         }
-        document.setVersion(document.getVersion() + 1);
-        document.setUpdateTime(LocalDateTime.now());
+        if (dto.getContent() != null) {
+            document.setSummary(DocumentParserUtil.getSummary(dto.getContent(), 200));
+        }
 
+        // 版本号只在真的存版本时加一。协同服务停止编辑 2 秒就回存一次、Agent 每次改动也回存，
+        // 这些自动回存既不建版本也不动版本号，否则版本号会按打字速度往上跳
+        if (!dto.isAutosave()) {
+            // 存的是保存这一刻的内容：没带正文就读协同服务里的，最后 2 秒还没回存的改动也在里面。
+            // 读在改文档行之前，不拿着行锁去调协同服务
+            String content = dto.getContent();
+            if (content == null) {
+                Map<String, Object> view = collab.read(id, userId, 1, Integer.MAX_VALUE);
+                if (view.get("error") != null) {
+                    throw new BusinessException("读取当前内容失败: " + view.get("error"));
+                }
+                content = String.valueOf(view.get("markdown"));
+            }
+            document.setVersion(document.getVersion() + 1);
+            saveVersion(document, document.getVersion(), dto.getChangeLog(), content);
+        }
+        document.setUpdateTime(LocalDateTime.now());
         documentMapper.updateById(document);
 
-        // 更新MinIO中的文档内容
         if (dto.getContent() != null) {
             documentContentService.updateContent(id, storageBucketName(document), dto.getContent());
-            
-            // 更新摘要
-            document.setSummary(DocumentParserUtil.getSummary(dto.getContent(), 200));
-            documentMapper.updateById(document);
         }
 
         DocumentVO vo = convertToVO(document);
@@ -378,12 +385,13 @@ public class DocumentServiceImpl implements DocumentService {
         String previous = collab.overwrite(documentId, userId, content);
 
         Document document = transactionTemplate.execute(status -> {
-            saveVersion(before, "恢复到版本" + versionNumber, previous);
+            // 恢复前的内容存成一个新版本，恢复错了还能回去；标题和摘要也取恢复前的
             Document current = requireDocument(documentId);
+            current.setVersion(current.getVersion() + 1);
+            saveVersion(before, current.getVersion(), "恢复版本 " + versionNumber + " 之前的内容", previous);
             current.setTitle(version.getTitle());
             current.setSummary(version.getSummary());
             current.setKeywords(version.getKeywords());
-            current.setVersion(current.getVersion() + 1);
             current.setUpdateTime(LocalDateTime.now());
             documentMapper.updateById(current);
             return current;
@@ -438,17 +446,16 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     /**
-     * 保存文档版本
-     * @param document 当前文档
-     * @param changeLog 变更日志
-     * @param content 文档内容（从MinIO获取）
+     * 存一个历史版本。先写正文再插记录：正文写不进去就什么都不留，不会有一条读不出正文的版本。
+     *
+     * @param document 标题、摘要、关键词取自它
+     * @param versionNumber 这个版本的号，和存完之后文档的版本号相同
      */
-    // 先写正文再插记录：正文写不进去就什么都不留，不会有一条读不出正文的版本
-    private void saveVersion(Document document, String changeLog, String content) {
+    private void saveVersion(Document document, int versionNumber, String changeLog, String content) {
         DocumentVersion version = new DocumentVersion();
         version.setId(IdWorker.get32UUID());
         version.setDocumentId(document.getId());
-        version.setVersionNumber(document.getVersion());
+        version.setVersionNumber(versionNumber);
         version.setTitle(document.getTitle());
         version.setSummary(document.getSummary());
         version.setKeywords(document.getKeywords());
@@ -456,9 +463,7 @@ public class DocumentServiceImpl implements DocumentService {
         version.setCreatedBy(document.getCreatedBy());
         version.setCreateTime(LocalDateTime.now());
 
-        // getContent 读不到正文时返回 null，这时存一个空版本
-        documentContentService.saveVersionContent(
-                document.getId(), version.getId(), storageBucketName(document), content == null ? "" : content);
+        documentContentService.saveVersionContent(document.getId(), version.getId(), storageBucketName(document), content);
         documentVersionMapper.insert(version);
     }
 

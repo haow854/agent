@@ -49,23 +49,17 @@ public class DocumentReadTool implements AgentTool<DocumentReadArgs> {
             return AgentToolResult.error("document_read", String.valueOf(view.get("error")));
         }
 
-        String markdown = String.valueOf(view.getOrDefault("markdown", ""));
-        int limit = args.limit() == null ? maxChars : Math.min(args.limit(), maxChars);
-        int from = Math.min(args.offset(), markdown.length() + 1);
-        int to = Math.min(from - 1 + limit, markdown.length());
-        if (to > from && to < markdown.length()
-                && Character.isHighSurrogate(markdown.charAt(to - 1))) {
-            to--;
-        }
+        TextWindow window = TextWindow.of(String.valueOf(view.getOrDefault("markdown", "")), args.offset(),
+                args.limit() == null ? maxChars : Math.min(args.limit(), maxChars));
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("documentId", args.documentId());
         data.put("title", view.get("title"));
-        data.put("from", from);
-        data.put("to", to);
-        data.put("total", markdown.length());
-        data.put("truncated", to < markdown.length());
-        data.put("markdown", markdown.substring(from - 1, to));
+        data.put("from", window.from());
+        data.put("to", window.to());
+        data.put("total", window.total());
+        data.put("truncated", window.truncated());
+        data.put("markdown", window.text());
         return AgentToolResult.success(
                 "document_read", "业务文档读取完成: " + args.documentId(), data);
     }

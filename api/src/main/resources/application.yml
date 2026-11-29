@@ -132,16 +132,18 @@ ai:
     # 必须小于 max-tool-result-chars；web_fetch 的单次上限写在它的参数注解上，也是 10000。
     document-read-max-chars: 10000
     max-tool-result-chars: 12000
-    # 微压缩：用户离开过一次（会话流里出现超过 after-ms 的断档）之后，走之前那摊
-    # 工具结果的 data 换成占位符，toolName / status 这层信封照留。一直连着干活就
-    # 一条都不动，控体积是 autocompact 的事。时间取自记录的写入时间，不读挂钟：
-    # 每一轮重建出的链要和上一轮发出去的一致，模型缓存的前缀才不会失效。
-    microcompact-keep-recent-results: 10
-    microcompact-after-ms: 86400000
-    # 自动压缩：链涨到窗口的这个比例，就把更早的轮次折成摘要。量的是即将发出去
-    # 的那个请求，不是这个 run 累计花了多少——两者回答的不是同一个问题。
+    # 压缩（F-05）：量的是即将发出去的那个请求，不是这个 run 累计花了多少。
+    # 链到窗口的 compact-at-ratio 先做小压缩，压不到 compact-target-ratio 以下再做大压缩（折成摘要）；
+    # 用户离开 offload-after-ms 再回来，新任务开始时也先做一次小压缩。
     context-window-tokens: 1000000
-    auto-compact-at-ratio: 0.9
+    compact-at-ratio: 0.9
+    compact-target-ratio: 0.8
+    offload-after-ms: 86400000
+    # 小压缩：data 超过 offload-min-chars 的工具结果，最近 offload-keep-rounds 轮不动，
+    # 到第 offload-excerpt-rounds 轮留开头和结尾，更早的只留占位；原文进存档列。
+    offload-min-chars: 300
+    offload-keep-rounds: 5
+    offload-excerpt-rounds: 10
     # Deliberately low, so the estimate overstates and folds early.
     chars-per-token: 1.5
     # 子 agent：一次 subagent 调用起一个用完即弃的循环，读文档的开销留在它自己

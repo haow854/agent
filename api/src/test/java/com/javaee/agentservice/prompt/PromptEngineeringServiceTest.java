@@ -60,7 +60,7 @@ class PromptEngineeringServiceTest {
     void systemPromptExplainsCompactionAndLimits() {
         assertThat(prompt)
                 .contains("以下是更早对话的摘要")
-                .contains("[旧的工具结果已清理，需要时重新调用]")
+                .contains("用 tool_result_read 按编号读")
                 .contains("轮数有上限")
                 .contains("只读的（读取、列表、搜索、网页）同时执行")
                 .contains("按你写的顺序一个一个执行");

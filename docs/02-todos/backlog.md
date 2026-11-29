@@ -1,15 +1,30 @@
 # 待办看板
 
-> 下一个编号：T-066
+> 下一个编号：T-070
 
 ## 🚧 进行中
 
 - [ ] T-033 HTTPS：Let's Encrypt 的 IP 证书，compose 里常驻 certbot 签发和续期，nginx 按证书是否存在切换 HTTP/HTTPS（[spec F-17](../01-product/specs/F-17-deployment.md)、[ADR-0006](../04-adr/0006-https-ip-certificate.md)）。配置已写完，本地用自签证书验证过切换和续期后的重新加载，整套服务在 HTTPS 下演练通过；服务器上首次部署后证书签下来，web 245 秒后自动切到 HTTPS。还差：看到一次自动续期（约 3 天后，`docker compose logs certbot`）
 - [ ] T-005 服务器初始化与首次部署：腾讯云轻量应用服务器 2 核 4G（上海），按 [spec F-17](../01-product/specs/F-17-deployment.md) 初始化并部署。已部署，`https://<服务器IP>` 可访问，不需要登录的公网检查全部通过（证书可信、h2、http 跳 https、内部端口不可达、接口文档和监控端点不对外、注册被拒、进度推送和协同经 wss 可达）；登录后两个标签页实时协同、Agent 联网搜索并改文档（进度实时显示，改动实时出现在另一个标签页并回存）、上传文件都通过。还差：服务器重启后自动恢复、线上让 Agent 读一次网页
 
+- [ ] T-068 会话记录就是存下来的消息数组（[spec F-05](../01-product/specs/F-05-context.md)、[ADR-0019](../04-adr/0019-session-stores-what-is-sent.md)）。
+  - 已完成：
+    - 用户离开一天后回来、或上下文到 90% 时做一次小压缩（`MicroCompactor`），长工具结果（`data` 超过 300 字）按轮分三档写回表里，原文进新列 `archived_content`；
+    - 压不到 80% 再大压缩，放不下了才 `context_exhausted`；
+    - 新工具 `tool_result_read` 读回原文；
+    - 拼数组不再现场推算；
+    - 后端测试只剩已知的 7 个失败；
+    - 本地库已加列。
+  - 还差：
+    - 线上库执行 `ALTER TABLE agent_session_message ADD COLUMN archived_content MEDIUMTEXT DEFAULT NULL AFTER content`（部署前）；
+    - 浏览器里看一次压缩后的历史显示；
+    - 跑评测。（F-05）
+
 ## ⏭️ 下一步
 
 <!-- 已经想清楚、随时可以开工的事，按优先级排序 -->
+
+- [ ] T-066 聊天输入框上方显示上下文用量："上下文 12.3k / 1M · 1%"，数是最近一次调模型的实际输入加输出 token。新增 SSE 事件 `context_usage`，任务响应加 `contextTokens`、`contextWindow`，刷新后用最后一个任务的响应显示。设计见 [spec F-08](../01-product/specs/F-08-task-execution-and-progress.md)「上下文用量」，待确认后开工（F-05、F-08）
 
 - [ ] T-058 agentservice 整理（第二批）：删掉没人读的数据和字段（返回里从不赋值或恒定的 `currentStatus`、`retryAfterMs`、`requiresApproval`、`durationMs`、`message`；`AgentToolResult` 的计时字段、`lastError`、`Session.lastMessageId`）；同一个配置值在字段初始值、`@Value` 默认值、`application.yml` 三处且不一致的（`CheckpointStore` 7/3 等）只留一处；去掉不可能触发的判空；`AgentState.finish` 只留一个版本。删返回字段要重新导出 `schemas/openapi.json` 并核对前端（F-07、F-08）
 
